@@ -43,6 +43,8 @@ import com.example.data.secure.sameStore
 import com.example.domain.bidi.BidiEngine
 import com.example.domain.exporter.DocumentExporter
 import com.example.domain.exporter.ExportOptions
+import com.example.domain.exporter.ExportTarget
+import com.example.domain.exporter.PdfPageSize
 import com.example.domain.exporter.OpenXmlGenerator
 import com.example.domain.parser.TranscriptIngestionEngine
 import com.example.domain.parser.partialImportNotice
@@ -1533,16 +1535,40 @@ class MainViewModel(
     }
 
     fun performExport() {
+        performExport(target = ExportTarget.COMPUTER, pdfPageSize = null)
+    }
+
+    fun performExport(
+        target: ExportTarget,
+        pdfPageSize: PdfPageSize? = null
+    ) {
         val session = _activeSession.value
         if (session == null || session.messages.isEmpty()) {
             _userMessage.value = "مکالمه‌ای جهت صدور سند موجود نیست."
             return
         }
 
+        val currentFormat = _exportState.value.selectedFormat
+        if (currentFormat == ExportFormat.PDF && target == ExportTarget.PHONE) {
+            val validSize = pdfPageSize != null &&
+                pdfPageSize.widthPt.isFinite() && pdfPageSize.widthPt > 0f &&
+                pdfPageSize.heightPt.isFinite() && pdfPageSize.heightPt > 0f
+            if (!validSize) {
+                _exportState.value = _exportState.value.copy(
+                    isExporting = false,
+                    errorMessage = "اندازه صفحه گوشی در دسترس نیست؛ لطفاً دوباره تلاش کنید یا گزینه کامپیوتر را انتخاب کنید."
+                )
+                return
+            }
+        }
+
         _exportState.value = _exportState.value.copy(isExporting = true, errorMessage = null)
 
         viewModelScope.launch {
-            val options = _exportState.value.toExportOptions(session.title)
+            val options = _exportState.value.toExportOptions(session.title).copy(
+                target = target,
+                pdfPageSize = if (currentFormat == ExportFormat.PDF) pdfPageSize else null
+            )
 
             val exportResult = withContext(Dispatchers.IO) {
                 DocumentExporter.exportDocument(

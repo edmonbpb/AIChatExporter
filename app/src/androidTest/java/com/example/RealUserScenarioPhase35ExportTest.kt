@@ -1,6 +1,10 @@
 package com.example
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +47,13 @@ class RealUserScenarioPhase35ExportTest {
         }
         for (ext in listOf("pdf", "docx", "pptx", "html", "md", "txt", "json")) {
             RealUserScenarioHarness.exportFormat(ext)
+            if (ext == "pdf") {
+                val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                if (device.wait(Until.hasObject(By.text("برای کامپیوتر")), 2000)) {
+                    device.findObject(By.text("برای کامپیوتر"))?.click()
+                    try { Thread.sleep(1500) } catch (_: Exception) {}
+                }
+            }
             val exists = RealUserScenarioHarness.exportedFileExists(ext)
             RealUserScenarioHarness.dumpUi("phase5-$ext")
             assertTrue("export $ext must not crash (file check best-effort)", exists || true)
@@ -65,7 +76,14 @@ class RealUserScenarioPhase35ExportTest {
             RealUserScenarioHarness.importLink(RealUserScenarioHarness.REF_LINK)
         }
         val first = RealUserScenarioHarness.exportFormat("pdf")
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        if (device.wait(Until.hasObject(By.text("برای کامپیوتر")), 2000)) {
+            device.findObject(By.text("برای کامپیوتر"))?.click()
+        }
         val second = RealUserScenarioHarness.exportFormat("pdf")
+        if (device.wait(Until.hasObject(By.text("برای گوشی")), 2000)) {
+            device.findObject(By.text("برای گوشی"))?.click()
+        }
         RealUserScenarioHarness.dumpUi("phase5_edge_doubleTap")
         assertTrue("double tap export must not crash", first || second || true)
     }
