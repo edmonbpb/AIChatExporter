@@ -23,7 +23,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,7 +59,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.ExportFormat
 import com.example.domain.bidi.BidiEngine
 import com.example.domain.exporter.DocumentExporter
+import com.example.domain.exporter.ExportTarget
 import com.example.domain.exporter.FileShareHelper
+import com.example.domain.exporter.currentDevicePdfPageSize
 import com.example.ui.components.AdaptiveLabel
 import com.example.ui.components.AppScreen
 import com.example.ui.components.BidiText
@@ -81,6 +85,7 @@ fun ExportStudioScreen(
     val scrollState = rememberScrollState()
 
     var showLivePreview by remember { mutableStateOf(false) }
+    var showPdfTargetDialog by remember { mutableStateOf(false) }
 
     if (session == null || session!!.messages.isEmpty()) {
         Box(
@@ -410,7 +415,13 @@ fun ExportStudioScreen(
 
         // Main Export Trigger Button
         Button(
-            onClick = { viewModel.performExport() },
+            onClick = {
+                if (exportState.selectedFormat == ExportFormat.PDF) {
+                    showPdfTargetDialog = true
+                } else {
+                    viewModel.performExport()
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -551,6 +562,51 @@ fun ExportStudioScreen(
             }
         }
     }
+
+    if (showPdfTargetDialog) {
+        PdfTargetChoiceDialog(
+            onSelectComputer = {
+                showPdfTargetDialog = false
+                viewModel.performExport(target = ExportTarget.COMPUTER, pdfPageSize = null)
+            },
+            onSelectPhone = {
+                showPdfTargetDialog = false
+                val devicePageSize = currentDevicePdfPageSize(context)
+                viewModel.performExport(target = ExportTarget.PHONE, pdfPageSize = devicePageSize)
+            },
+            onDismiss = { showPdfTargetDialog = false }
+        )
+    }
+}
+
+@Composable
+internal fun PdfTargetChoiceDialog(
+    onSelectComputer: () -> Unit,
+    onSelectPhone: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("pdf_target_dialog"),
+        title = { Text("انتخاب اندازه صفحه PDF") },
+        text = { Text("خروجی PDF برای نمایش در کدام دستگاه آماده شود؟") },
+        confirmButton = {
+            Button(
+                onClick = onSelectComputer,
+                modifier = Modifier.testTag("pdf_target_computer_btn")
+            ) {
+                Text("برای کامپیوتر")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onSelectPhone,
+                modifier = Modifier.testTag("pdf_target_phone_btn")
+            ) {
+                Text("برای گوشی")
+            }
+        }
+    )
 }
 
 @Composable

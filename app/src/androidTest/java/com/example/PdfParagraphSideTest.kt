@@ -11,12 +11,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
+import com.example.data.model.CodeSnippet
 import com.example.data.model.ExportFormat
 import com.example.data.model.MessageRole
 import com.example.data.model.PlatformPreset
 import com.example.data.model.TextDirection
 import com.example.domain.exporter.DocumentExporter
 import com.example.domain.exporter.ExportOptions
+import com.example.domain.exporter.ExportTarget
+import com.example.domain.exporter.PdfPageSize
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -109,6 +112,56 @@ class PdfParagraphSideTest {
             "no wide English line sat on the left; page width=$w bands=$englishBands",
             englishFlushLeft
         )
+    }
+
+    @Test
+    fun computerAndPhonePdfsContainLongCodeAndTextWithinPageBounds() {
+        val session = ChatSession(
+            id = "pdf-containment",
+            title = "Containment Check",
+            platform = PlatformPreset.CUSTOM,
+            modelName = "gpt-4o",
+            messages = listOf(
+                ChatMessage(
+                    role = MessageRole.ASSISTANT,
+                    content = "$PERSIAN\n$ENGLISH",
+                    direction = TextDirection.MIXED,
+                    codeSnippets = listOf(
+                        CodeSnippet(language = "kotlin", code = "val veryLongToken = \"" + "A".repeat(160) + "\"")
+                    )
+                )
+            )
+        )
+
+        val computerRecord = DocumentExporter.exportDocument(
+            exportContext,
+            session,
+            null,
+            ExportOptions(format = ExportFormat.PDF, target = ExportTarget.COMPUTER)
+        ).getOrThrow()
+        publishedNames += computerRecord.fileName
+
+        val phoneRecord = DocumentExporter.exportDocument(
+            exportContext,
+            session,
+            null,
+            ExportOptions(
+                format = ExportFormat.PDF,
+                target = ExportTarget.PHONE,
+                pdfPageSize = PdfPageSize(360f, 780f)
+            )
+        ).getOrThrow()
+        publishedNames += phoneRecord.fileName
+
+        listOf(File(computerRecord.filePath), File(phoneRecord.filePath)).forEach { pdfFile ->
+            val pageBitmap = renderFirstPage(pdfFile)
+            val bands = inkBands(pageBitmap)
+            assertTrue("rendered PDF must have text bands", bands.isNotEmpty())
+            assertTrue(
+                "text ink must stay within outer 2px of page width=${pageBitmap.width}",
+                bands.all { it.left >= 2 && it.right <= pageBitmap.width - 3 }
+            )
+        }
     }
 
     /** One real export through the real exporter, into this test's own folder.

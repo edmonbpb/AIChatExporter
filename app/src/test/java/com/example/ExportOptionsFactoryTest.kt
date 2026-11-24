@@ -2,10 +2,12 @@ package com.example
 
 import com.example.data.model.ExportFormat
 import com.example.domain.exporter.ExportOptions
+import com.example.domain.exporter.ExportTarget
 import com.example.ui.viewmodel.ExportUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Field
@@ -62,7 +64,9 @@ class ExportOptionsFactoryTest {
             "includeCodeBlocks" to false,
             "convertToPersianDigits" to false,
             "pptxSummaryAndCodeOnly" to false,
-            "customTitle" to "Typed Title"
+            "customTitle" to "Typed Title",
+            "target" to ExportTarget.COMPUTER,
+            "pdfPageSize" to null
         )
         val produced = state.toExportOptions("Session Title")
 
@@ -87,6 +91,8 @@ class ExportOptionsFactoryTest {
         // The fifth switch is the one that is off on its own: an untouched struct means the whole conversation.
         assertFalse(produced.pptxSummaryAndCodeOnly)
         assertEquals("Typed Title", produced.customTitle)
+        assertEquals(ExportTarget.COMPUTER, produced.target)
+        assertNull(produced.pdfPageSize)
     }
 
     /**

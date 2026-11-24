@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,7 +17,9 @@ import com.example.data.model.PlatformPreset
 import com.example.data.model.TextDirection
 import com.example.domain.exporter.DocumentExporter
 import com.example.domain.exporter.ExportOptions
+import com.example.domain.exporter.ExportTarget
 import com.example.domain.exporter.OpenXmlGenerator
+import com.example.domain.exporter.PdfPageSize
 import java.io.File
 import java.util.zip.ZipFile
 import org.junit.After
@@ -96,6 +100,41 @@ class ExportFileProofTest {
             "the PDF has no end-of-file marker, which means it was cut off mid-write: tail was '$tail'",
             tail.trimEnd { it.isWhitespace() }.endsWith(EOF_MARKER)
         )
+    }
+
+    @Test
+    fun computerAndPhonePdfExportsMatchRequestedPageSizes() {
+        val computerRecord = runExport(
+            ExportFormat.PDF,
+            ExportOptions(format = ExportFormat.PDF, target = ExportTarget.COMPUTER)
+        )
+        val computerFile = assertLandedOnDisk(computerRecord, ExportFormat.PDF, MIN_PDF_BYTES)
+        ParcelFileDescriptor.open(computerFile, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                renderer.openPage(0).use { page ->
+                    assertEquals(595, page.width)
+                    assertEquals(842, page.height)
+                }
+            }
+        }
+
+        val phoneRecord = runExport(
+            ExportFormat.PDF,
+            ExportOptions(
+                format = ExportFormat.PDF,
+                target = ExportTarget.PHONE,
+                pdfPageSize = PdfPageSize(360f, 760f)
+            )
+        )
+        val phoneFile = assertLandedOnDisk(phoneRecord, ExportFormat.PDF, MIN_PDF_BYTES)
+        ParcelFileDescriptor.open(phoneFile, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                renderer.openPage(0).use { page ->
+                    assertEquals(360, page.width)
+                    assertEquals(760, page.height)
+                }
+            }
+        }
     }
 
     @Test

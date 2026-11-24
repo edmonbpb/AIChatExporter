@@ -26,6 +26,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
+
+enum class ExportTarget {
+    COMPUTER,
+    PHONE
+}
+
+data class PdfPageSize(
+    val widthPt: Float,
+    val heightPt: Float
+)
 
 data class ExportOptions(
     val format: ExportFormat = ExportFormat.DOCX,
@@ -36,7 +47,9 @@ data class ExportOptions(
     // PPTX only, and false by default: turning it on leaves the per-turn slides out of the deck, so the
     // whole conversation stays in it unless the user asks for the shorter one. No ceiling, nothing clipped.
     val pptxSummaryAndCodeOnly: Boolean = false,
-    val customTitle: String? = null
+    val customTitle: String? = null,
+    val target: ExportTarget = ExportTarget.COMPUTER,
+    val pdfPageSize: PdfPageSize? = null
 )
 
 object DocumentExporter {
@@ -164,9 +177,21 @@ object DocumentExporter {
         options: ExportOptions
     ) {
         val pdfDocument = PdfDocument()
-        val pageWidth = 595 // A4 standard width (pt)
-        val pageHeight = 842 // A4 standard height (pt)
-        val margin = 36f
+        val resolvedPageSize = options.pdfPageSize ?: PdfPageSize(595f, 842f)
+        val pageWidth = resolvedPageSize.widthPt.roundToInt().coerceAtLeast(1)
+        val pageHeight = resolvedPageSize.heightPt.roundToInt().coerceAtLeast(1)
+        val pageWidthFloat = pageWidth.toFloat()
+        val pageHeightFloat = pageHeight.toFloat()
+        val margin = if (options.target == ExportTarget.COMPUTER) {
+            36f
+        } else {
+            minOf(36f, pageWidthFloat * 0.045f)
+        }
+        val column = pdfContentColumn(
+            pageWidth = pageWidthFloat,
+            margin = margin,
+            maxContentWidthPx = if (options.target == ExportTarget.COMPUTER) 780f else null
+        )
 
         var pageNumber = 1
         var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
@@ -227,6 +252,7 @@ object DocumentExporter {
         fun layoutOf(text: String, paint: TextPaint, width: Float, side: AlignSide): StaticLayout =
             StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, 1.25f)
                 .setTextDirection(
                     if (side == AlignSide.RIGHT) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
                 )
@@ -251,22 +277,22 @@ object DocumentExporter {
         fun drawHeader() {
             // Draw Header Banner
             val bannerTop = yPos
-            val headerRect = RectF(margin, bannerTop, pageWidth - margin, bannerTop + 60f)
+            val headerRect = RectF(column.left, bannerTop, column.right, bannerTop + 60f)
             canvas.drawRoundRect(headerRect, 8f, 8f, headerCardPaint)
-            val inner = pageWidth - 2 * margin - 28f
-            drawLine(headerLines[0], titlePaint, margin + 14f, inner, sideOf(headerLines[0]), 2f)
-            drawLine(headerLines[1], subPaint, margin + 14f, inner, sideOf(headerLines[1]), 0f)
+            val inner = (column.width - 28f).coerceAtLeast(1f)
+            drawLine(headerLines[0], titlePaint, column.left + 14f, inner, sideOf(headerLines[0]), 2f)
+            drawLine(headerLines[1], subPaint, column.left + 14f, inner, sideOf(headerLines[1]), 0f)
             yPos = bannerTop + 75f
         }
         fun checkNewPage(neededHeight: Float) {
-            if (yPos + neededHeight > pageHeight - margin - 25f) {
+            if (yPos + neededHeight > pageHeightFloat - margin - 25f) {
                 // Footer page number
                 val footerPaint = Paint().apply {
                     color = Color.GRAY
                     textSize = 9f
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText(pageFooterText(), pageWidth / 2f, pageHeight - 20f, footerPaint)
+                canvas.drawText(pageFooterText(), pageWidthFloat / 2f, pageHeightFloat - 20f, footerPaint)
 
                 pdfDocument.finishPage(page)
                 pageNumber++
@@ -288,7 +314,7 @@ object DocumentExporter {
             val full = layoutOf(text, paint, width, side)
             var line = 0
             while (line < full.lineCount) {
-                val room = pageHeight - margin - 25f - yPos
+                val room = pageHeightFloat - margin - 25f - yPos
                 if (full.getLineBottom(line) - full.getLineTop(line) > room) {
                     checkNewPage(room + 1f)
                     continue
@@ -306,6 +332,7 @@ object DocumentExporter {
                         width.toInt().coerceAtLeast(1)
                     )
                         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setLineSpacing(0f, 1.25f)
                         .setTextDirection(
                             if (side == AlignSide.RIGHT) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
                         )
@@ -351,12 +378,12 @@ object DocumentExporter {
                 textSize = 13f
                 isFakeBoldText = true
             }
-            drawLine("📊 خلاصه و پالایش هوشمند:", secPaint, margin, pageWidth - 2 * margin, sideOf("📊 خلاصه و پالایش هوشمند:"), 0f)
+            drawLine("📊 خلاصه و پالایش هوشمند:", secPaint, column.left, column.width, sideOf("📊 خلاصه و پالایش هوشمند:"), 0f)
             yPos += 8f
 
-            val summaryWidth = pageWidth - 2 * margin - 8f
+            val summaryWidth = (column.width - 8f).coerceAtLeast(1f)
             for (line in distillationContent.lines()) {
-                drawParagraph(line, bodyPaint, margin + 8f, summaryWidth, sideOf(line), 0f)
+                drawParagraph(line, bodyPaint, column.left + 8f, summaryWidth, sideOf(line), 0f)
             }
             yPos += 10f
         }
@@ -368,7 +395,7 @@ object DocumentExporter {
             isFakeBoldText = true
         }
         checkNewPage(30f)
-        drawLine("💬 متن مکالمه:", secPaint, margin, pageWidth - 2 * margin, sideOf("💬 متن مکالمه:"), 0f)
+        drawLine("💬 متن مکالمه:", secPaint, column.left, column.width, sideOf("💬 متن مکالمه:"), 0f)
         yPos += 8f
 
         session.messages.forEachIndexed { idx, msg ->
@@ -382,31 +409,31 @@ object DocumentExporter {
             val sender = if (isUser) "👤 کاربر" else "🤖 ${msg.modelTag ?: session.modelName}"
             val turnNumber = shownNumber(idx + 1, options)
             val turnLine = "#$turnNumber $sender"
-            drawLine(turnLine, rolePaint, margin, pageWidth - 2 * margin, sideOf(turnLine), 0f)
+            drawLine(turnLine, rolePaint, column.left, column.width, sideOf(turnLine), 0f)
             yPos += 6f
 
-            val bodyWidth = pageWidth - 2 * margin - 10f
+            val bodyWidth = (column.width - 10f).coerceAtLeast(1f)
             for (line in msg.content.lines()) {
-                drawParagraph(line, bodyPaint, margin + 10f, bodyWidth, paragraphSide(msg.direction, line), 0f)
+                drawParagraph(line, bodyPaint, column.left + 10f, bodyWidth, paragraphSide(msg.direction, line), 0f)
             }
 
             if (options.includeCodeBlocks && msg.codeSnippets.isNotEmpty()) {
-                val codeWidth = pageWidth - 2 * margin - 28f
+                val codeWidth = (column.width - 24f).coerceAtLeast(1f)
                 msg.codeSnippets.forEach { snippet ->
                     val codeLines = snippet.code.lines().flatMap { wrapLine(it, codeTextPaint, codeWidth, false) }
                     var drawn = 0
                     while (drawn < codeLines.size) {
-                        val room = pageHeight - margin - 25f - yPos - 26f
+                        val room = pageHeightFloat - margin - 25f - yPos - 26f
                         val chunk = codeLines.subList(drawn, (drawn + maxOf(1, (room / 12f).toInt())).coerceAtMost(codeLines.size))
                         val boxHeight = chunk.size * 12f + 16f
                         checkNewPage(boxHeight + 10f)
 
-                        val codeRect = RectF(margin + 10f, yPos, pageWidth - margin - 10f, yPos + boxHeight)
+                        val codeRect = RectF(column.left, yPos, column.right, yPos + boxHeight)
                         canvas.drawRoundRect(codeRect, 6f, 6f, codeBoxPaint)
 
                         var codeY = yPos + 14f
                         for (cLine in chunk) {
-                            canvas.drawText(cLine, margin + 18f, codeY, codeTextPaint)
+                            canvas.drawText(cLine, column.left + 12f, codeY, codeTextPaint)
                             codeY += 12f
                         }
                         yPos += boxHeight + 10f
@@ -423,7 +450,7 @@ object DocumentExporter {
             textSize = 9f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(pageFooterText(), pageWidth / 2f, pageHeight - 20f, footerPaint)
+        canvas.drawText(pageFooterText(), pageWidthFloat / 2f, pageHeightFloat - 20f, footerPaint)
         pdfDocument.finishPage(page)
 
         FileOutputStream(file).use { out ->
@@ -735,9 +762,9 @@ header h1 { margin: 0 0 6px; font-size: 24px; }
 table.meta { border-collapse: collapse; width: 100%; max-width: 720px; font-size: 13px; }
 table.meta th, table.meta td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: right; }
 table.meta th { background: #e2e8f0; width: 34%; }
-section.summary { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 12px; padding: 14px 18px; margin: 22px 0; max-width: 860px; }
+section.summary { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 12px; padding: 14px 18px; margin-block: 22px; max-width: 780px; width: 100%; margin-inline: auto; }
 section.summary h2 { margin: 0 0 8px; font-size: 17px; }
-main { max-width: 860px; }
+main { max-width: 780px; width: 100%; margin-inline: auto; }
 article { border: 1px solid #cbd5e1; border-inline-start-width: 4px; border-radius: 12px; padding: 14px 18px; margin: 0 0 14px; background: #ffffff; }
 article.user { border-inline-start-color: #16a34a; }
 article.ai { border-inline-start-color: #4f46e5; }
@@ -746,9 +773,14 @@ article h3 { margin: 0 0 8px; font-size: 15px; }
 p { margin: 0 0 8px; }
 figure { margin: 10px 0; }
 figcaption { font-size: 12px; color: #64748b; margin-bottom: 4px; }
-pre { direction: ltr; text-align: left; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 13px; margin: 0; }
+pre { direction: ltr; text-align: left; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 13px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 details { margin: 0 0 10px; font-size: 13px; color: #475569; }
 footer { margin-top: 26px; color: #64748b; font-size: 12px; }
+@media print {
+  main, section.summary { max-width: 780px; width: 100%; margin-inline: auto; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  table { max-width: 100%; table-layout: fixed; }
+}
 @media (prefers-color-scheme: dark) {
   body { background: #0b0f19; color: #e2e8f0; }
   article { background: #0f172a; border-color: #334155; }
