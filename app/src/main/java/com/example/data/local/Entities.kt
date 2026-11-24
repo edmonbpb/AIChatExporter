@@ -62,7 +62,11 @@ data class AIDistillationEntity(
     val title: String,
     val content: String,
     val modelUsed: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val providerId: String? = null,
+    val keyRecordId: String? = null,
+    val requestedModel: String? = null,
+    val operationId: String? = null
 )
 
 @Entity(tableName = "export_records")

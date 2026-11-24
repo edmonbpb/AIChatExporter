@@ -164,6 +164,13 @@ class ProviderKey private constructor(
   }
 
   companion object {
+    internal fun create(
+      keyRecordId: String,
+      providerId: ProviderId,
+      origin: CredentialOrigin,
+      secretValue: String,
+    ): ProviderKey = ProviderKey(keyRecordId, providerId, origin, secretValue)
+
     internal fun forTest(
       keyRecordId: String = "test-key-1",
       providerId: ProviderId = ProviderId.GEMINI,

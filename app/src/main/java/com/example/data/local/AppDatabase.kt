@@ -11,10 +11,17 @@ import androidx.room.TypeConverters
         ChatSessionEntity::class,
         ChatMessageEntity::class,
         AIDistillationEntity::class,
-        ExportRecordEntity::class
+        ExportRecordEntity::class,
+        ProviderKeyEntity::class,
+        ProviderPreferenceEntity::class,
+        ProviderKeySelectionEntity::class,
+        ProviderModelEntity::class,
+        ProviderScanEntity::class,
+        ProviderProbeObservationEntity::class,
+        ProviderKeyQuotaEntity::class
     ],
-    version = 1,
-    exportSchema = false
+    version = 2,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +29,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun distillationDao(): DistillationDao
     abstract fun exportDao(): ExportDao
+    abstract fun providerKeyDao(): ProviderKeyDao
+    abstract fun providerModelDao(): ProviderModelDao
+    abstract fun providerScanDao(): ProviderScanDao
+    abstract fun providerQuotaDao(): ProviderQuotaDao
 
     companion object {
         @Volatile
@@ -33,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "aichat_exporter.db"
-                ).fallbackToDestructiveMigration().build()
+                ).addMigrations(MIGRATION_1_2).build()
                 INSTANCE = instance
                 instance
             }
