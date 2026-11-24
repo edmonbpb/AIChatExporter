@@ -1,333 +1,34 @@
 package com.example.data.remote.gemini
 
-import android.util.Log
 import com.example.BuildConfig
 import com.example.data.model.ChatSession
 import com.example.data.model.DistillationType
 import com.example.domain.bidi.BidiEngine
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 object GeminiClient {
 
-    private const val TAG = "GeminiClient"
-
-    // Modern candidate models in order of priority for high resilience
-    private val CANDIDATE_MODELS = listOf(
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-2.5-flash",
-        "gemini-flash-latest"
-    )
-
-    /** Which engine answered the last request, so a saved record can say where its text came from.
-     *  The setter is `internal` only so a JVM test can plant a stale cloud name and prove that every
-     *  offline branch overwrites it; production code still writes it from inside this object alone. */
-    @Volatile
-    var lastUsedModel: String? = null
-        internal set
-
     const val OFFLINE_MODEL_LABEL = "offline-rule-based"
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(45, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(45, TimeUnit.SECONDS)
-        .build()
-
-    var customApiKey: String? = null
-
-    /**
-     * Test seam. A JVM test has to reach the offline branches with no key and no network, and the key
-     * of the machine it runs on is not something a test may depend on. Nothing in the app ever sets
-     * this, so while it is `null` the behaviour is exactly the one before.
-     */
-    internal var apiKeyOverrideForTests: String? = null
-
-    fun getEffectiveApiKey(): String {
-        apiKeyOverrideForTests?.let { return it }
-        customApiKey?.takeIf { it.isNotBlank() }?.let { return it }
+    internal fun buildTimeApiKeyOrNull(): String? {
         val buildKey = try {
             BuildConfig.GEMINI_API_KEY
         } catch (_: Exception) {
             ""
         }
-        return if (buildKey.isNotBlank() && buildKey != "MY_GEMINI_API_KEY") buildKey else ""
-    }
-
-    fun hasValidApiKey(): Boolean {
-        return getEffectiveApiKey().isNotBlank()
-    }
-
-    suspend fun distillSession(
-        session: ChatSession,
-        type: DistillationType,
-        customPrompt: String? = null,
-        onStatusUpdate: ((String) -> Unit)? = null
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = getEffectiveApiKey()
-        val prompt = DistillationPrompts.buildPrompt(session, type, customPrompt)
-
-        if (apiKey.isBlank()) {
-            // High quality local fallback generation so the user is never blocked
-            val localResult = generateLocalSmartDistillation(session, type, customPrompt)
-            lastUsedModel = OFFLINE_MODEL_LABEL
-            return@withContext Result.success(localResult)
-        }
-
-        var lastErrorMsg = "خطای ناشناخته در ارتباط با هوش مصنوعی"
-
-        for (attemptIndex in CANDIDATE_MODELS.indices) {
-            val modelName = CANDIDATE_MODELS[attemptIndex]
-            val attemptNumber = attemptIndex + 1
-            val maxAttempts = CANDIDATE_MODELS.size
-
-            try {
-                val jsonBody = JSONObject().apply {
-                    val contentsArray = JSONArray()
-                    val contentObj = JSONObject().apply {
-                        val partsArray = JSONArray()
-                        partsArray.put(JSONObject().apply {
-                            put("text", prompt)
-                        })
-                        put("parts", partsArray)
-                    }
-                    contentsArray.put(contentObj)
-                    put("contents", contentsArray)
-
-                    val genConfig = JSONObject().apply {
-                        put("temperature", 0.7)
-                        put("topP", 0.95)
-                        put("topK", 40)
-                    }
-                    put("generationConfig", genConfig)
-                }
-
-                val request = generateContentRequest(modelName, apiKey, jsonBody)
-
-                val response = httpClient.newCall(request).execute()
-                val responseString = response.body?.string() ?: ""
-
-                if (response.isSuccessful) {
-                    val respJson = JSONObject(responseString)
-                    val candidates = respJson.optJSONArray("candidates")
-                    val firstCandidate = candidates?.optJSONObject(0)
-                    val content = firstCandidate?.optJSONObject("content")
-                    val parts = content?.optJSONArray("parts")
-                    val text = parts?.optJSONObject(0)?.optString("text")
-
-                    if (!text.isNullOrBlank()) {
-                        // The id the API says it served, not the alias that was asked for.
-                        lastUsedModel = servedModelOf(respJson, modelName)
-                        return@withContext Result.success(BidiEngine.normalizePersianTypography(text))
-                    }
-                }
-
-                // If not successful, analyze error
-                val extractedMessage = try {
-                    JSONObject(responseString).getJSONObject("error").optString("message", "")
-                } catch (_: Exception) {
-                    ""
-                }
-                lastErrorMsg = if (extractedMessage.isNotBlank()) extractedMessage else "کد پاسخ ${response.code}"
-                Log.w(TAG, "Attempt $attemptNumber with model $modelName failed: ${response.code} $lastErrorMsg")
-
-                val isOverloaded = response.code in listOf(429, 503, 500, 504) ||
-                        lastErrorMsg.contains("overload", ignoreCase = true) ||
-                        lastErrorMsg.contains("busy", ignoreCase = true) ||
-                        lastErrorMsg.contains("quota", ignoreCase = true) ||
-                        lastErrorMsg.contains("resource", ignoreCase = true) ||
-                        lastErrorMsg.contains("demand", ignoreCase = true) ||
-                        lastErrorMsg.contains("rate", ignoreCase = true)
-
-                if (attemptNumber < maxAttempts) {
-                    val nextAttempt = attemptNumber + 1
-                    val retryMsg = if (isOverloaded) {
-                        "سرورهای گوگل شلوغ است، در حال تلاش مجدد هوشمند هستیم... (تلاش $nextAttempt از $maxAttempts)"
-                    } else {
-                        "در حال تلاش مجدد با مدل کمکی هوش مصنوعی... (تلاش $nextAttempt از $maxAttempts)"
-                    }
-                    onStatusUpdate?.invoke(retryMsg)
-                    kotlinx.coroutines.delay(attemptNumber * 1200L)
-                }
-
-            } catch (e: Exception) {
-                Log.w(TAG, "Network or timeout exception on attempt $attemptNumber", e)
-                lastErrorMsg = e.localizedMessage ?: "خطای زمان اتصال یا شبکه"
-                if (attemptNumber < maxAttempts) {
-                    val nextAttempt = attemptNumber + 1
-                    onStatusUpdate?.invoke("سرورهای گوگل شلوغ است، در حال تلاش مجدد هوشمند هستیم... (تلاش $nextAttempt از $maxAttempts)")
-                    kotlinx.coroutines.delay(attemptNumber * 1200L)
-                }
-            }
-        }
-
-        // All cloud models were busy/overloaded: smoothly fall back to local smart distillation
-        Log.i(TAG, "All cloud models busy. Falling back smoothly to local smart distillation engine.")
-        onStatusUpdate?.invoke("ترافیک سرورهای گوگل بالاست؛ تکمیل با موتور پردازش محلی AIChatExporter...")
-        val fallbackResult = generateLocalSmartDistillation(session, type, customPrompt)
-        lastUsedModel = OFFLINE_MODEL_LABEL
-        Result.success(fallbackResult)
-    }
-
-    suspend fun chatRefine(
-        currentContent: String,
-        userInstruction: String,
-        onStatusUpdate: ((String) -> Unit)? = null
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = getEffectiveApiKey()
-        if (apiKey.isBlank()) {
-            // This text came out of this object, not out of the cloud. Without the label the screen
-            // keeps showing whichever model answered the previous, different request.
-            lastUsedModel = OFFLINE_MODEL_LABEL
-            return@withContext Result.success(buildLocalRefinePreview(userInstruction, currentContent))
-        }
-
-        val prompt = """
-شما دستیار ویراستاری هوشمند در AIChatExporter هستید.
-کاربر درخواست اصلاح و بازنویسی زیر را برای متن ارائه داده است:
-
-[درخواست کاربر]:
-$userInstruction
-
-[متن اصلی]:
-$currentContent
-
-لطفاً تغییرات خواسته‌شده را با بالاترین کیفیت نگارشی، حفظ فرمت‌های کد و ساختار Markdown و تایپوگرافی روان فارسی اعمال و نسخه نهایی را برگردانید.
-""".trimIndent()
-
-        for (attemptIndex in CANDIDATE_MODELS.indices) {
-            val modelName = CANDIDATE_MODELS[attemptIndex]
-            val attemptNumber = attemptIndex + 1
-            val maxAttempts = CANDIDATE_MODELS.size
-
-            try {
-                val jsonBody = JSONObject().apply {
-                    val contentsArray = JSONArray()
-                    val contentObj = JSONObject().apply {
-                        val partsArray = JSONArray()
-                        partsArray.put(JSONObject().apply {
-                            put("text", prompt)
-                        })
-                        put("parts", partsArray)
-                    }
-                    contentsArray.put(contentObj)
-                    put("contents", contentsArray)
-                }
-
-                val request = generateContentRequest(modelName, apiKey, jsonBody)
-
-                val response = httpClient.newCall(request).execute()
-                val responseString = response.body?.string() ?: ""
-
-                if (response.isSuccessful) {
-                    val respJson = JSONObject(responseString)
-                    val text = respJson.optJSONArray("candidates")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("content")
-                        ?.optJSONArray("parts")
-                        ?.optJSONObject(0)
-                        ?.optString("text")
-
-                    if (!text.isNullOrBlank()) {
-                        // Same rule for the refiner: what was served, not what was asked.
-                        lastUsedModel = servedModelOf(respJson, modelName)
-                        return@withContext Result.success(BidiEngine.normalizePersianTypography(text))
-                    }
-                }
-
-                if (attemptNumber < maxAttempts) {
-                    val nextAttempt = attemptNumber + 1
-                    onStatusUpdate?.invoke("سرورهای گوگل شلوغ است، در حال تلاش مجدد هوشمند هستیم... (تلاش $nextAttempt از $maxAttempts)")
-                    kotlinx.coroutines.delay(attemptNumber * 1000L)
-                }
-            } catch (e: Exception) {
-                if (attemptNumber < maxAttempts) {
-                    val nextAttempt = attemptNumber + 1
-                    onStatusUpdate?.invoke("سرورهای گوگل شلوغ است، در حال تلاش مجدد هوشمند هستیم... (تلاش $nextAttempt از $maxAttempts)")
-                    kotlinx.coroutines.delay(attemptNumber * 1000L)
-                }
-            }
-        }
-
-        // Local refinement fallback
-        val localRefined = if (userInstruction.contains("ایموجی") || userInstruction.contains("حروف") || userInstruction.contains("ناخوانا")) {
-            BidiEngine.repairDefectsOnly(currentContent)
-        } else {
-            BidiEngine.normalizePersianTypography(currentContent)
-        }
-        lastUsedModel = OFFLINE_MODEL_LABEL
-        Result.success(localRefined)
-    }
-
-    suspend fun generateRawContent(prompt: String): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = getEffectiveApiKey()
-        if (apiKey.isBlank()) {
-            // Nothing was produced here, so the label of the last answer is left as it was: a failed
-            // call has no engine of its own to report.
-            return@withContext Result.failure(Exception("کلید API تعریف نشده است."))
-        }
-
-        val requestModel = "gemini-3.5-flash"
-
-        try {
-            val jsonBody = JSONObject().apply {
-                val contentsArray = JSONArray()
-                val contentObj = JSONObject().apply {
-                    val partsArray = JSONArray()
-                    partsArray.put(JSONObject().apply {
-                        put("text", prompt)
-                    })
-                    put("parts", partsArray)
-                }
-                contentsArray.put(contentObj)
-                put("contents", contentsArray)
-            }
-
-            val request = generateContentRequest(requestModel, apiKey, jsonBody)
-
-            val response = httpClient.newCall(request).execute()
-            val responseString = response.body?.string() ?: ""
-
-            if (!response.isSuccessful) {
-                return@withContext Result.failure(Exception("خطا از مدل هوش مصنوعی: کد ${response.code}"))
-            }
-
-            val respJson = JSONObject(responseString)
-            val text = respJson.optJSONArray("candidates")
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-
-            if (!text.isNullOrBlank()) {
-                // Same rule as the other two entry points: the id that answered, never the alias that
-                // was asked for and never the name an older request left behind.
-                lastUsedModel = servedModelOf(respJson, requestModel)
-                Result.success(text)
-            } else {
-                Result.failure(Exception("پاسخ دریافت نشد."))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        return buildKey.trim().takeIf { it.isNotEmpty() && it != "MY_GEMINI_API_KEY" }
     }
 
     /**
      * High quality heuristic local distillation engine for offline mode.
      */
-    private fun generateLocalSmartDistillation(
+    fun distillLocally(
         session: ChatSession,
         type: DistillationType,
-        customPrompt: String?
+        customPrompt: String? = null
     ): String {
         // The date is a number the reader of the exported document sees, so it goes through the one
         // helper every other number in these documents already uses.

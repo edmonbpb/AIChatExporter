@@ -7,6 +7,7 @@ import com.example.data.model.DistillationType
 import com.example.data.model.MessageRole
 import com.example.data.remote.gemini.GeminiClient
 import com.example.data.remote.gemini.buildLocalExecutiveSummary
+import com.example.data.remote.gemini.buildLocalRefinePreview
 import com.example.data.remote.gemini.buildLocalRepairDoc
 import com.example.data.remote.gemini.buildLocalTechnicalDoc
 import com.example.data.remote.gemini.findLocalVersionTokens
@@ -17,8 +18,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -42,19 +41,6 @@ import org.junit.Test
  * every number an offline document says to a Persian reader is written in Persian digits.
  */
 class LocalDistillationTest {
-
-    /**
-     * `apiKeyOverrideForTests` outranks `BuildConfig` in `getEffectiveApiKey()`, so a throw before its
-     * reset would silently force every later test class of this JVM down the offline branch — and a
-     * planted `lastUsedModel` would be read by the next class as though it had answered there. Both
-     * seams go back to their production defaults after every test of this class, including one that
-     * throws, which is why this lives here and not inside a `finally`.
-     */
-    @After
-    fun clearTheGeminiClientTestSeams() {
-        GeminiClient.apiKeyOverrideForTests = null
-        GeminiClient.lastUsedModel = null
-    }
 
     private val sameDate = "2026-10-10 09:30"
 
@@ -414,26 +400,9 @@ class LocalDistillationTest {
             opsDoc.contains("پیدا نشد"))
     }
 
-    /**
-     * A no-key refine writes the text locally, so the record of what answered has to say so too. The
-     * stale name is planted here by the test itself: the deliberate break is deleting
-     * `lastUsedModel = OFFLINE_MODEL_LABEL` from the blank-key branch of `chatRefine`, which leaves
-     * the planted cloud name in place and reddens the first assertion.
-     */
     @Test
-    fun offlineRefineOverwritesTheModelNameTheLastCloudAnswerLeft() {
-        GeminiClient.lastUsedModel = "gemini-3.5-flash"
-        GeminiClient.apiKeyOverrideForTests = ""
-        val result = try {
-            runBlocking { GeminiClient.chatRefine("متن نمونه", "خوبش کن") }
-        } finally {
-            GeminiClient.apiKeyOverrideForTests = null
-        }
-        val labelAfterOfflineRefine = GeminiClient.lastUsedModel
-        GeminiClient.lastUsedModel = null
-
-        assertEquals(GeminiClient.OFFLINE_MODEL_LABEL, labelAfterOfflineRefine)
-        val preview = result.getOrThrow()
+    fun offlineRefineBuildsHonestLocalPreview() {
+        val preview = buildLocalRefinePreview("خوبش کن", "متن نمونه")
         assertTrue(preview.contains("حالت محلی"))
         assertTrue(preview.contains("متن نمونه"))
         // The local engine only evens out typography, so it may not call its output an improved text.
@@ -441,26 +410,12 @@ class LocalDistillationTest {
         assertTrue(preview.contains("متن بدون بازنویسی برگردانده شد"))
     }
 
-    /**
-     * The same shape as above for the other no-key entry point, whose assignment was already there:
-     * this pins it, so deleting `lastUsedModel = OFFLINE_MODEL_LABEL` from the blank-key branch of
-     * `distillSession` reddens the assertion rather than silently passing.
-     */
     @Test
-    fun offlineDistillationOverwritesTheModelNameTheLastCloudAnswerLeft() {
-        GeminiClient.lastUsedModel = "gemini-2.5-flash"
-        GeminiClient.apiKeyOverrideForTests = ""
-        val result = try {
-            runBlocking { GeminiClient.distillSession(styled, DistillationType.EXECUTIVE_SUMMARY) }
-        } finally {
-            GeminiClient.apiKeyOverrideForTests = null
-        }
-        val labelAfterOfflineRun = GeminiClient.lastUsedModel
-        GeminiClient.lastUsedModel = null
+    fun offlineDistillationRunsExplicitlyLocally() {
+        val result = GeminiClient.distillLocally(styled, DistillationType.EXECUTIVE_SUMMARY)
 
-        assertEquals(GeminiClient.OFFLINE_MODEL_LABEL, labelAfterOfflineRun)
         // The summary really was produced by the local engine, from the text of this session.
-        assertTrue(result.getOrThrow().contains("تایپوگرافی"))
+        assertTrue(result.contains("تایپوگرافی"))
     }
 
     /**
@@ -525,7 +480,6 @@ class LocalDistillationTest {
         val handset = Locale.getDefault()
         var legsWritingTheirOwnDigits = 0
         try {
-            GeminiClient.apiKeyOverrideForTests = ""
             for (locale in handsetLocales()) {
                 val tag = locale.toLanguageTag()
                 val plain = SimpleDateFormat("yyyy/MM/dd HH:mm", locale).format(Date(fixtureCreatedAt))
@@ -536,9 +490,7 @@ class LocalDistillationTest {
                             )
 
                 Locale.setDefault(locale)
-                val report = runBlocking {
-                    GeminiClient.distillSession(fixture, DistillationType.EXECUTIVE_SUMMARY).getOrThrow()
-                }
+                val report = GeminiClient.distillLocally(fixture, DistillationType.EXECUTIVE_SUMMARY)
                 val dateLine = report.lines().first { it.contains("تاریخ گزارش:") }
 
                 // Shape first, and independent of production's own expression: whatever the digits are,
@@ -556,8 +508,6 @@ class LocalDistillationTest {
             }
         } finally {
             Locale.setDefault(handset)
-            GeminiClient.apiKeyOverrideForTests = null
-            GeminiClient.lastUsedModel = null
         }
         // The `nu-arab` extension below asks for Arabic-Indic digits directly, so a JVM that answers
         // none of these legs is not a JVM the guard can be trusted on - that is a failure to notice,

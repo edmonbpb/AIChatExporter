@@ -30,12 +30,37 @@ import com.example.data.remote.auth.GoogleAuthManager
 import com.example.data.remote.auth.accountServiceFor
 import com.example.data.remote.auth.confirmedAddressOwnsWait
 import com.example.data.remote.drive.DriveAuth
+import com.example.data.remote.anthropic.AnthropicProviderAdapter
 import com.example.data.remote.auth.GoogleSignInOutcome
 import com.example.data.remote.auth.messageFa
+import com.example.data.remote.gemini.DistillationPrompts
 import com.example.data.remote.gemini.GeminiClient
+import com.example.data.remote.gemini.GeminiProviderAdapter
+import com.example.data.remote.openai.OpenAiProviderAdapter
+import com.example.data.remote.provider.Clock
+import com.example.data.remote.provider.DefaultProviderRegistry
+import com.example.data.remote.provider.ErrorKind
+import com.example.data.remote.provider.GenerationRequest
+import com.example.data.remote.provider.InferenceService
+import com.example.data.remote.provider.JsonModelPricing
+import com.example.data.remote.provider.ModelScanService
+import com.example.data.remote.provider.OperationKind
+import com.example.data.remote.provider.OperationOutcome
+import com.example.data.remote.provider.PaidProbeAuthorization
+import com.example.data.remote.provider.ProviderFailure
+import com.example.data.remote.provider.ProviderId
+import com.example.data.remote.provider.ScanEvent
+import com.example.data.remote.provider.ScanRequest
+import com.example.data.remote.provider.SystemClock
+import com.example.data.repository.ModelCatalogRepository
+import com.example.data.repository.ProviderKeyRepository
+import com.example.data.repository.RoomModelCatalogRepository
+import com.example.data.repository.RoomProviderKeyRepository
 import com.example.data.secure.GEMINI_KEY_NAME
 import com.example.data.secure.KeyStorage
+import com.example.data.secure.LegacyGeminiKeyMigrator
 import com.example.data.secure.PlainKeyStorage
+import com.example.data.secure.ProviderKeyStorage
 import com.example.data.secure.READER_KEY_NAME
 import com.example.data.secure.keyStorageFor
 import com.example.data.secure.readWithMigration
@@ -49,6 +74,10 @@ import com.example.domain.exporter.OpenXmlGenerator
 import com.example.domain.parser.TranscriptIngestionEngine
 import com.example.domain.parser.partialImportNotice
 import com.example.domain.parser.scrubInventedModel
+import com.example.domain.provider.InferenceRouter
+import com.example.domain.provider.ModelScanner
+import com.example.domain.provider.ProviderModelRanking
+import com.example.domain.provider.QuotaCountdownFormatter
 import com.example.ui.components.AppScreen
 import com.example.ui.theme.AppFontFamilyPreset
 import com.example.ui.theme.AppThemePreset
@@ -61,14 +90,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.FileNotFoundException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 data class DistillationUiState(
     val isLoading: Boolean = false,
@@ -80,7 +114,16 @@ data class DistillationUiState(
     val isRetrying: Boolean = false,
     val retryStatusMessage: String? = null,
     val isEditingManually: Boolean = false,
-    val savedId: String? = null
+    val savedId: String? = null,
+    val provenance: DistillationProvenance? = null
+)
+
+data class ProviderDependencies(
+    val keys: ProviderKeyRepository,
+    val catalog: ModelCatalogRepository,
+    val scans: ModelScanService,
+    val inference: InferenceService,
+    val clock: Clock = SystemClock
 )
 
 data class ExportUiState(
@@ -176,7 +219,8 @@ internal fun applyGoogleSignInOutcome(
 class MainViewModel(
     application: Application,
     private val account: AccountService = accountServiceFor(application),
-    private val secrets: KeyStorage = keyStorageFor(application)
+    private val secrets: KeyStorage = keyStorageFor(application),
+    private val providers: ProviderDependencies? = null
 ) : AndroidViewModel(application) {
 
     // `by viewModels()` in `MainActivity` builds this class by asking the JVM for a constructor whose
@@ -193,6 +237,50 @@ class MainViewModel(
     private val prefs = application.getSharedPreferences("aichat_auth_prefs", Context.MODE_PRIVATE)
     private val clearKeys = PlainKeyStorage(application)
     private val draftStore = ResumeDraftStore(application)
+
+    private val providerDeps: ProviderDependencies by lazy {
+        providers ?: createDefaultProviderDependencies(application)
+    }
+    private val quotaFormatter: QuotaCountdownFormatter by lazy {
+        QuotaCountdownFormatter(providerDeps.clock)
+    }
+    private val _providerState = MutableStateFlow(ProviderUiState())
+    val providerState: StateFlow<ProviderUiState> = _providerState.asStateFlow()
+    private val scanMutex = Mutex()
+    private var scanJob: Job? = null
+
+    private fun createDefaultProviderDependencies(application: Application): ProviderDependencies {
+        val providerKeyStorage = ProviderKeyStorage(secrets)
+        val keyRepo = RoomProviderKeyRepository(db, providerKeyStorage)
+        val catalogRepo = RoomModelCatalogRepository(db)
+        val pricing = JsonModelPricing.fromAssets(application)
+        val ranking = ProviderModelRanking(catalogRepo, pricing)
+        val httpClient = OkHttpClient.Builder()
+            .connectTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
+            .build()
+        val registry = DefaultProviderRegistry(
+            GeminiProviderAdapter(httpClient),
+            OpenAiProviderAdapter(httpClient),
+            AnthropicProviderAdapter(httpClient)
+        )
+        val scanner = ModelScanner(keyRepo, catalogRepo, ranking, pricing, registry)
+        val router = InferenceRouter(
+            keyRepository = keyRepo,
+            modelRanking = ranking,
+            modelCatalog = catalogRepo,
+            providerRegistry = registry,
+            buildTimeGeminiKeyProvider = { GeminiClient.buildTimeApiKeyOrNull() }
+        )
+        return ProviderDependencies(
+            keys = keyRepo,
+            catalog = catalogRepo,
+            scans = scanner,
+            inference = router,
+            clock = SystemClock
+        )
+    }
 
     // User Authentication State
     private val _userProfile = MutableStateFlow<UserProfile?>(null)
@@ -567,12 +655,56 @@ class MainViewModel(
             readWithMigration(secrets, clearKeys, READER_KEY_NAME).takeIf { it.isNotEmpty() }
         com.example.domain.parser.SharedLinkExtractor.readerApiKey = savedReaderKey
 
-        // The same line for the same reason, one key over: setCustomGeminiApiKey below writes the key into
-        // this prefs file, so "stored" in its toast means it is still there after a restart, not "until this
-        // run ends". Nothing here ever logs or renders the value.
-        val savedGeminiKey: String? =
-            readWithMigration(secrets, clearKeys, GEMINI_KEY_NAME).takeIf { it.isNotEmpty() }
-        GeminiClient.customApiKey = savedGeminiKey
+        // Migrate legacy Gemini key once on startup before loading provider keys.
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                LegacyGeminiKeyMigrator(
+                    db = db,
+                    secrets = secrets,
+                    clear = clearKeys,
+                    clock = providerDeps.clock
+                ).migrateIfNeeded()
+                providerDeps.keys.repairPendingDeletes()
+            }
+            val selectionFlows = ProviderId.entries.map { pid ->
+                providerDeps.keys.observeSelection(pid).map { sel -> pid to sel }
+            }
+            val selectionsMapFlow = combine(selectionFlows) { pairs -> pairs.toMap() }
+            combine(
+                providerDeps.keys.observeKeys(),
+                providerDeps.keys.observeActiveProvider(),
+                selectionsMapFlow
+            ) { keys, activeProvider, selections ->
+                val selectedId = activeProvider?.let { selections[it] }
+                val activeKey = keys.firstOrNull { it.keyRecordId == selectedId }
+                    ?: keys.firstOrNull { it.providerId == activeProvider && it.enabled }
+                Triple(keys, activeProvider, Pair(selections, activeKey))
+            }.collect { (keys, activeProvider, selPair) ->
+                val (selections, activeKey) = selPair
+                _providerState.value = _providerState.value.copy(
+                    keys = keys,
+                    activeProvider = activeProvider,
+                    selections = selections,
+                    activeKey = activeKey
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            _providerState
+                .map { it.activeKey?.keyRecordId }
+                .distinctUntilChanged()
+                .collectLatest { keyId ->
+                    if (keyId == null) {
+                        _providerState.value = _providerState.value.copy(quota = null)
+                    } else {
+                        providerDeps.catalog.observeQuota(keyId).collect { quotaEntity ->
+                            val quotaUi = quotaEntity?.let { QuotaUiState.fromEntity(it, quotaFormatter) }
+                            _providerState.value = _providerState.value.copy(quota = quotaUi)
+                        }
+                    }
+                }
+        }
 
         // The draft file is the only trace of a conversation the user never pressed «ذخیره» on;
         // signing out deletes it, so nothing here comes back for an account that was left.
@@ -1110,9 +1242,16 @@ class MainViewModel(
         urlExtractionProgress.value = "در حال اتصال به سرور و استخراج اطلاعات..."
 
         viewModelScope.launch {
-            val result = com.example.domain.parser.SharedLinkExtractor.extractFromUrl(targetUrl) { progress ->
-                urlExtractionProgress.value = progress
-            }
+            val result = com.example.domain.parser.SharedLinkExtractor.extractFromUrl(
+                url = targetUrl,
+                onProgress = { progress -> urlExtractionProgress.value = progress },
+                aiStructurer = { prompt ->
+                    val opResult = providerDeps.inference.generate(
+                        GenerationRequest(prompt = prompt, operationKind = OperationKind.GENERATE)
+                    )
+                    if (opResult.outcome == OperationOutcome.SUCCESS) opResult.value else null
+                }
+            )
 
             isExtractingUrl.value = false
             urlExtractionProgress.value = null
@@ -1357,38 +1496,85 @@ class MainViewModel(
         )
 
         viewModelScope.launch {
-            val result = GeminiClient.distillSession(
-                session = session,
-                type = type,
-                onStatusUpdate = { status ->
-                    _distillationState.value = _distillationState.value.copy(
-                        isRetrying = true,
-                        retryStatusMessage = status
+            val operationId = UUID.randomUUID().toString()
+            val prompt = DistillationPrompts.buildPrompt(session, type)
+            val result = withContext(Dispatchers.IO) {
+                providerDeps.inference.generate(
+                    GenerationRequest(
+                        prompt = prompt,
+                        operationKind = OperationKind.GENERATE
                     )
-                }
-            )
-            result.onSuccess { text ->
-                val recordId = persistDistillation(session, type, text)
+                )
+            }
+            if (result.outcome == OperationOutcome.SUCCESS && !result.value.isNullOrBlank()) {
+                val text = BidiEngine.normalizePersianTypography(result.value)
+                val provenance = result.provenance?.let {
+                    DistillationProvenance.fromModelProvenance(it, operationId)
+                } ?: DistillationProvenance(
+                    modelUsed = "unknown",
+                    operationId = operationId
+                )
+                val recordId = persistDistillation(session, type, text, provenance)
                 _distillationState.value = _distillationState.value.copy(
                     isLoading = false,
                     isRetrying = false,
                     retryStatusMessage = null,
                     currentResult = text,
                     errorMessage = null,
-                    savedId = recordId
+                    savedId = recordId,
+                    provenance = provenance
                 )
                 _userMessage.value = if (recordId != null) {
                     "پالایش هوشمند «${type.titleFa}» آماده شد و در تاریخچه ذخیره گردید! ✨"
                 } else {
                     "پالایش هوشمند «${type.titleFa}» آماده شد. برای ماندن در تاریخچه، نخست مکالمه را با دکمهٔ  در نوار بالا ذخیره کنید."
                 }
-            }.onFailure { err ->
+            } else {
                 _distillationState.value = _distillationState.value.copy(
                     isLoading = false,
                     isRetrying = false,
                     retryStatusMessage = null,
-                    errorMessage = err.message ?: "خطا در برقراری ارتباط با مدل هوش مصنوعی."
+                    errorMessage = formatProviderFailureFa(result.failure)
                 )
+            }
+        }
+    }
+
+    fun runLocalDistillation(type: DistillationType = _distillationState.value.selectedType) {
+        val session = _activeSession.value
+        if (session == null || session.messages.isEmpty()) {
+            _userMessage.value = "ابتدا یک مکالمه معتبر را بارگذاری کنید."
+            return
+        }
+
+        _distillationState.value = _distillationState.value.copy(
+            isLoading = true,
+            selectedType = type,
+            errorMessage = null,
+            isRetrying = false,
+            retryStatusMessage = null
+        )
+
+        viewModelScope.launch {
+            val operationId = UUID.randomUUID().toString()
+            val text = withContext(Dispatchers.IO) {
+                GeminiClient.distillLocally(session, type)
+            }
+            val provenance = DistillationProvenance.local(operationId)
+            val recordId = persistDistillation(session, type, text, provenance)
+            _distillationState.value = _distillationState.value.copy(
+                isLoading = false,
+                isRetrying = false,
+                retryStatusMessage = null,
+                currentResult = text,
+                errorMessage = null,
+                savedId = recordId,
+                provenance = provenance
+            )
+            _userMessage.value = if (recordId != null) {
+                "پالایش محلی «${type.titleFa}» آماده شد و در تاریخچه ذخیره گردید."
+            } else {
+                "پالایش محلی «${type.titleFa}» آماده شد."
             }
         }
     }
@@ -1400,7 +1586,8 @@ class MainViewModel(
     private suspend fun persistDistillation(
         session: ChatSession,
         type: DistillationType,
-        text: String
+        text: String,
+        provenance: DistillationProvenance
     ): String? = withContext(Dispatchers.IO) {
         if (chatDao.getSessionById(session.id) == null) return@withContext null
 
@@ -1412,22 +1599,41 @@ class MainViewModel(
                 type = type.name,
                 title = type.titleFa,
                 content = text,
-                modelUsed = GeminiClient.lastUsedModel ?: "unknown",
-                createdAt = System.currentTimeMillis()
+                modelUsed = provenance.modelUsed ?: "unknown",
+                createdAt = providerDeps.clock.nowEpochMs(),
+                providerId = provenance.providerId,
+                keyRecordId = provenance.keyRecordId,
+                requestedModel = provenance.requestedModel,
+                operationId = provenance.operationId
             )
         )
         _distillationHistory.value = distillationDao.getDistillationsForSessionSync(session.id)
         recordId
     }
 
-    /** Keeps the stored row in step with the text the user edits by hand. */
-    private fun updateStoredDistillation(text: String) {
+    /** Keeps the stored row in step with the text the user edits by hand or refines via AI. */
+    private fun updateStoredDistillation(
+        text: String,
+        provenance: DistillationProvenance? = null
+    ) {
         val recordId = _distillationState.value.savedId ?: return
         val session = _activeSession.value ?: return
         val stored = _distillationHistory.value.firstOrNull { it.id == recordId } ?: return
+        val updated = if (provenance != null) {
+            stored.copy(
+                content = text,
+                modelUsed = provenance.modelUsed ?: stored.modelUsed,
+                providerId = provenance.providerId,
+                keyRecordId = provenance.keyRecordId,
+                requestedModel = provenance.requestedModel,
+                operationId = provenance.operationId
+            )
+        } else {
+            stored.copy(content = text)
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                distillationDao.insertDistillation(stored.copy(content = text))
+                distillationDao.insertDistillation(updated)
                 _distillationHistory.value = distillationDao.getDistillationsForSessionSync(session.id)
             }
         }
@@ -1440,7 +1646,8 @@ class MainViewModel(
             savedId = stored.id,
             selectedType = DistillationType.values().firstOrNull { it.name == stored.type }
                 ?: _distillationState.value.selectedType,
-            errorMessage = null
+            errorMessage = null,
+            provenance = DistillationProvenance.fromEntity(stored)
         )
         _userMessage.value = "نسخهٔ ذخیره‌شدهٔ «${stored.title}» بازیابی شد."
     }
@@ -1459,24 +1666,42 @@ class MainViewModel(
         )
 
         viewModelScope.launch {
-            val result = GeminiClient.chatRefine(
-                currentContent = current,
-                userInstruction = instruction,
-                onStatusUpdate = { status ->
-                    _distillationState.value = _distillationState.value.copy(
-                        isRetrying = true,
-                        retryStatusMessage = status
+            val operationId = UUID.randomUUID().toString()
+            val prompt = """
+                شما دستیار ویراستاری هوشمند در AIChatExporter هستید.
+                کاربر درخواست اصلاح و بازنویسی زیر را برای متن ارائه داده است:
+
+                [درخواست کاربر]:
+                $instruction
+
+                [متن اصلی]:
+                $current
+
+                لطفاً تغییرات خواسته‌شده را با بالاترین کیفیت نگارشی، حفظ فرمت‌های کد و ساختار Markdown و تایپوگرافی روان فارسی اعمال و نسخه نهایی را برگردانید.
+            """.trimIndent()
+            val result = withContext(Dispatchers.IO) {
+                providerDeps.inference.generate(
+                    GenerationRequest(
+                        prompt = prompt,
+                        operationKind = OperationKind.GENERATE
                     )
-                }
-            )
-            result.onSuccess { text ->
+                )
+            }
+            if (result.outcome == OperationOutcome.SUCCESS && !result.value.isNullOrBlank()) {
+                val text = BidiEngine.normalizePersianTypography(result.value)
+                val provenance = result.provenance?.let {
+                    DistillationProvenance.fromModelProvenance(it, operationId)
+                } ?: DistillationProvenance(
+                    modelUsed = "unknown",
+                    operationId = operationId
+                )
                 val session = _activeSession.value
                 val savedId = _distillationState.value.savedId
                 val recordId = when {
                     session == null -> null
-                    savedId == null -> persistDistillation(session, DistillationType.CUSTOM_REWRITE, text)
+                    savedId == null -> persistDistillation(session, DistillationType.CUSTOM_REWRITE, text, provenance)
                     else -> {
-                        updateStoredDistillation(text)
+                        updateStoredDistillation(text, provenance)
                         savedId
                     }
                 }
@@ -1487,15 +1712,16 @@ class MainViewModel(
                     currentResult = text,
                     refinePrompt = "",
                     savedId = recordId ?: savedId,
-                    errorMessage = null
+                    errorMessage = null,
+                    provenance = provenance
                 )
                 _userMessage.value = "اصلاحات جدید با موفقیت در پیش‌نمایش اعمال شد ✨"
-            }.onFailure { err ->
+            } else {
                 _distillationState.value = _distillationState.value.copy(
                     isRefining = false,
                     isRetrying = false,
                     retryStatusMessage = null,
-                    errorMessage = err.message
+                    errorMessage = formatProviderFailureFa(result.failure)
                 )
             }
         }
@@ -1645,7 +1871,6 @@ class MainViewModel(
         if (!sameStore(secrets, clearKeys) && secrets.read(GEMINI_KEY_NAME) == trimmed) {
             clearKeys.write(GEMINI_KEY_NAME, "")
         }
-        GeminiClient.customApiKey = trimmed.ifEmpty { null }
         _userMessage.value = if (trimmed.isNotEmpty()) {
             "کلید Gemini روی همین دستگاه ذخیره شد؛ پالایش از این پس همین کلید را به Google می‌فرستد و در همین صفحه راستی‌آزمایی نمی‌شود."
         } else {
@@ -1653,11 +1878,241 @@ class MainViewModel(
         }
     }
 
-    fun getActiveApiKey(): String = GeminiClient.getEffectiveApiKey()
-    fun hasValidApiKey(): Boolean = GeminiClient.hasValidApiKey()
-
-    /** Only what this device stored. getActiveApiKey() would also hand back the key baked into the build. */
+    /** Only what this device stored. */
     fun getStoredGeminiApiKey(): String = readWithMigration(secrets, clearKeys, GEMINI_KEY_NAME)
+
+    // --- Multi-Provider Key & Scan Management ---
+
+    fun addProviderKey(providerId: ProviderId, label: String, secret: String) {
+        val normalizedSecret = secret.trim()
+        if (normalizedSecret.isBlank()) {
+            _userMessage.value = "کلید API نمی‌تواند خالی باشد."
+            return
+        }
+        val normalizedLabel = label.trim().ifBlank { providerId.id }.take(40)
+        viewModelScope.launch {
+            val metadata = withContext(Dispatchers.IO) {
+                providerDeps.keys.addKey(
+                    providerId = providerId,
+                    label = normalizedLabel,
+                    secret = normalizedSecret
+                )
+            }
+            startProviderScan(metadata.keyRecordId, paidAuthorization = null)
+        }
+    }
+
+    fun setProviderKeyEnabled(keyRecordId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                providerDeps.keys.setEnabled(keyRecordId, enabled)
+            }
+        }
+    }
+
+    fun selectActiveProvider(providerId: ProviderId?) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                providerDeps.keys.selectActiveProvider(providerId)
+            }
+        }
+    }
+
+    fun selectProviderKey(providerId: ProviderId, keyRecordId: String?) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                providerDeps.keys.selectKey(providerId, keyRecordId)
+            }
+        }
+    }
+
+    fun deleteProviderKey(keyRecordId: String) {
+        if (_providerState.value.scan?.keyRecordId == keyRecordId && scanJob?.isActive == true) {
+            cancelProviderScan()
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                providerDeps.keys.deleteKey(keyRecordId)
+            }
+            if (_providerState.value.scan?.keyRecordId == keyRecordId) {
+                _providerState.value = _providerState.value.copy(scan = null)
+            }
+        }
+    }
+
+    fun rescanProviderKey(keyRecordId: String) {
+        startProviderScan(keyRecordId, paidAuthorization = null)
+    }
+
+    fun confirmPaidProbes(cap: Int) {
+        val clampedCap = cap.coerceIn(1, 20)
+        val keyRecordId = _providerState.value.scan?.keyRecordId
+            ?: _providerState.value.activeKey?.keyRecordId
+            ?: return
+        startProviderScan(
+            keyRecordId = keyRecordId,
+            paidAuthorization = PaidProbeAuthorization(
+                cap = clampedCap,
+                confirmedAtEpochMs = providerDeps.clock.nowEpochMs()
+            )
+        )
+    }
+
+    fun cancelProviderScan() {
+        scanJob?.cancel()
+        scanJob = null
+        val currentScan = _providerState.value.scan
+        if (currentScan != null &&
+            (currentScan.status == ScanStatus.RUNNING || currentScan.status == ScanStatus.AWAITING_PAID_AUTH)
+        ) {
+            _providerState.value = _providerState.value.copy(
+                scan = currentScan.copy(
+                    status = ScanStatus.CANCELLED,
+                    paidAuthorizationPromptRequired = false
+                )
+            )
+        }
+    }
+
+    private fun startProviderScan(
+        keyRecordId: String,
+        paidAuthorization: PaidProbeAuthorization?
+    ) {
+        if (scanJob?.isActive == true) return
+        val job = viewModelScope.launch {
+            if (!scanMutex.tryLock()) return@launch
+            try {
+                val initialProvider = _providerState.value.keys
+                    .firstOrNull { it.keyRecordId == keyRecordId }?.providerId
+                    ?: _providerState.value.activeProvider
+                    ?: ProviderId.GEMINI
+                _providerState.value = _providerState.value.copy(
+                    scan = ScanUiState(
+                        keyRecordId = keyRecordId,
+                        providerId = initialProvider,
+                        status = ScanStatus.RUNNING
+                    )
+                )
+                providerDeps.scans.scan(
+                    ScanRequest(
+                        keyRecordId = keyRecordId,
+                        paidAuthorization = paidAuthorization
+                    )
+                ).collect { event ->
+                    applyScanEvent(event)
+                }
+            } catch (e: CancellationException) {
+                val current = _providerState.value.scan
+                if (current != null && current.keyRecordId == keyRecordId) {
+                    _providerState.value = _providerState.value.copy(
+                        scan = current.copy(
+                            status = ScanStatus.CANCELLED,
+                            paidAuthorizationPromptRequired = false
+                        )
+                    )
+                }
+                throw e
+            } finally {
+                scanMutex.unlock()
+            }
+        }
+        scanJob = job
+    }
+
+    private fun applyScanEvent(event: ScanEvent) {
+        val prev = _providerState.value.scan
+        val updated = when (event) {
+            is ScanEvent.Discovered -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.RUNNING
+            )).copy(
+                providerId = event.providerId,
+                status = ScanStatus.RUNNING,
+                discoveredCount = event.models.size
+            )
+            is ScanEvent.ProbeStarted -> prev?.copy(status = ScanStatus.RUNNING)
+            is ScanEvent.ProbeFinished -> prev?.copy(
+                probedCount = prev.probedCount + 1
+            )
+            is ScanEvent.FirstSuccess -> prev?.copy(
+                firstUsableModelId = event.modelId,
+                usableCount = maxOf(prev.usableCount, 1)
+            )
+            is ScanEvent.PaidAuthorizationRequired -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.AWAITING_PAID_AUTH
+            )).copy(
+                status = ScanStatus.AWAITING_PAID_AUTH,
+                paidCandidateModels = event.candidateModels,
+                paidAuthorizationPromptRequired = true
+            )
+            is ScanEvent.Paused -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.PAUSED
+            )).copy(
+                status = ScanStatus.PAUSED,
+                failure = event.failure,
+                errorMessage = formatProviderFailureFa(event.failure)
+            )
+            is ScanEvent.Completed -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.COMPLETED
+            )).copy(
+                status = ScanStatus.COMPLETED,
+                usableCount = event.usableModels.size,
+                paidAuthorizationPromptRequired = false
+            )
+            is ScanEvent.Failed -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.FAILED
+            )).copy(
+                status = ScanStatus.FAILED,
+                failure = event.failure,
+                errorMessage = formatProviderFailureFa(event.failure),
+                paidAuthorizationPromptRequired = false
+            )
+            is ScanEvent.Cancelled -> (prev ?: ScanUiState(
+                keyRecordId = event.keyRecordId,
+                providerId = event.providerId,
+                status = ScanStatus.CANCELLED
+            )).copy(
+                status = ScanStatus.CANCELLED,
+                paidAuthorizationPromptRequired = false
+            )
+        }
+        if (updated != null) {
+            _providerState.value = _providerState.value.copy(scan = updated)
+        }
+    }
+
+    private fun formatProviderFailureFa(failure: ProviderFailure?): String {
+        if (failure == null) return "خطا در برقراری ارتباط با مدل هوش مصنوعی."
+        val quotaMsg = failure.quota?.let { quota ->
+            val countdown = quotaFormatter.format(quota.reset)
+            if (countdown.isNotBlank()) " ($countdown)" else ""
+        }.orEmpty()
+        return when (failure.kind) {
+            ErrorKind.NO_CREDENTIAL -> "کلید API معتبری انتخاب نشده است. از بخش تنظیمات کلید اضافه کنید یا از پالایش محلی استفاده کنید."
+            ErrorKind.NO_USABLE_MODEL -> "هیچ مدل قابل استفاده‌ای برای این کلید پیدا نشد."
+            ErrorKind.AUTHENTICATION -> "کلید API نامعتبر یا منقضی شده است."
+            ErrorKind.PERMISSION -> "دسترسی این کلید برای عملیات درخواستی مجاز نیست."
+            ErrorKind.BILLING, ErrorKind.SPEND_LIMIT -> "اعتبار حساب یا سقف هزینهٔ ارائه‌دهنده به پایان رسیده است."
+            ErrorKind.QUOTA_KEY_WIDE, ErrorKind.RATE_LIMIT -> "سهمیه یا محدودیت نرخ ارائه‌دهنده پر شده است$quotaMsg."
+            ErrorKind.KEY_BLOCKED -> "کلید مسدود شده است$quotaMsg."
+            ErrorKind.MODEL_UNAVAILABLE -> "مدل انتخاب‌شده در دسترس نیست."
+            ErrorKind.NETWORK -> "خطای شبکه در ارتباط با ارائه‌دهنده؛ اتصال اینترنت را بررسی کنید."
+            ErrorKind.TRANSIENT -> "سرور ارائه‌دهنده موقتاً در دسترس نیست؛ لطفاً دوباره تلاش کنید."
+            ErrorKind.INVALID_REQUEST -> "درخواست ارسالی توسط ارائه‌دهنده پذیرفته نشد."
+            ErrorKind.INVALID_RESPONSE -> "پاسخ نامعتبر از سرور ارائه‌دهنده دریافت شد."
+            ErrorKind.CANCELLED -> "عملیات لغو شد."
+            ErrorKind.UNKNOWN -> "خطای ناشناخته در ارتباط با مدل هوش مصنوعی."
+        }
+    }
 
     /**
      * کلید موتور خواندن، مانند کلید Gemini، روی همین دستگاه ذخیره می‌شود؛ لایۀ رندر آن را از همان

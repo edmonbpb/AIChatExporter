@@ -87,6 +87,7 @@ fun DistillationScreen(
 ) {
     val session by viewModel.activeSession.collectAsState()
     val state by viewModel.distillationState.collectAsState()
+    val providerState by viewModel.providerState.collectAsState()
     val usePersianDigits by viewModel.usePersianDigits.collectAsState()
     val history by viewModel.distillationHistory.collectAsState()
 
@@ -95,18 +96,17 @@ fun DistillationScreen(
     // same phone-level preference that the result body already follows in BidiText further down.
     fun shown(value: String) = if (usePersianDigits) BidiEngine.toPersianDigits(value) else value
 
-    // Provenance of the text on screen. The stored record wins, because GeminiClient.lastUsedModel is
-    // a single global slot and a restored older version was produced by an earlier run. The literal
-    // "unknown" is what a record stores when no engine was noted, so it must not read as a model id.
+    // Provenance of the text on screen: operation-scoped from the active state or stored record.
     val producedByModel: String? =
-        (history.firstOrNull { it.id == state.savedId }?.modelUsed ?: GeminiClient.lastUsedModel)
+        (history.firstOrNull { it.id == state.savedId }?.modelUsed ?: state.provenance?.modelUsed)
             ?.takeUnless { it.isBlank() || it == "unknown" }
     val isOfflineRun: Boolean = producedByModel == GeminiClient.OFFLINE_MODEL_LABEL
+    val hasActiveProviderKey: Boolean = providerState.activeKey != null
     val engineHeaderFa: String = when {
-        isOfflineRun -> "موتور پالایش هوشمند (قواعد محلی؛ به گوگل ارسال نشد)"
+        isOfflineRun -> "موتور پالایش هوشمند (قواعد محلی؛ به سرور ابری ارسال نشد)"
         producedByModel != null -> "موتور پالایش هوشمند (پاسخ مدل ابری: $producedByModel)"
-        GeminiClient.hasValidApiKey() -> "موتور پالایش هوشمند (مدل ابری، اگر سرور پاسخ دهد)"
-        else -> "موتور پالایش هوشمند (قواعد محلی؛ کلید API تنظیم نشده)"
+        hasActiveProviderKey -> "موتور پالایش هوشمند (مدل ابری، کلید فعال انتخاب شده)"
+        else -> "موتور پالایش هوشمند (کلید ابری تنظیم نشده)"
     }
 
     var refineInput by remember { mutableStateOf("") }
@@ -292,8 +292,8 @@ fun DistillationScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 AdaptiveLabel(
-                    if (GeminiClient.hasValidApiKey()) "در حال پردازش با هوش مصنوعی..."
-                    else "در حال ساخت با قواعد محلی..."
+                    if (hasActiveProviderKey) "در حال پردازش با هوش مصنوعی..."
+                    else "در حال پردازش..."
                 )
             } else {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))

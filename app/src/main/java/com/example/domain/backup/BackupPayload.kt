@@ -98,13 +98,24 @@ private fun JSONObject.toMessage(): ChatMessageEntity? = runCatching {
 private fun AIDistillationEntity.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("sessionId", sessionId); put("type", type); put("title", title)
     put("content", content); put("modelUsed", modelUsed); put("createdAt", createdAt)
+    put("providerId", providerId ?: JSONObject.NULL)
+    put("keyRecordId", keyRecordId ?: JSONObject.NULL)
+    put("requestedModel", requestedModel ?: JSONObject.NULL)
+    put("operationId", operationId ?: JSONObject.NULL)
 }
+
+private fun JSONObject.optNullableString(key: String): String? =
+    if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
 private fun JSONObject.toDistillation(): AIDistillationEntity? = runCatching {
     AIDistillationEntity(
         id = getString("id"), sessionId = getString("sessionId"), type = getString("type"),
         title = getString("title"), content = getString("content"),
-        modelUsed = optString("modelUsed", ""), createdAt = getLong("createdAt")
+        modelUsed = optString("modelUsed", ""), createdAt = getLong("createdAt"),
+        providerId = optNullableString("providerId"),
+        keyRecordId = optNullableString("keyRecordId"),
+        requestedModel = optNullableString("requestedModel"),
+        operationId = optNullableString("operationId")
     )
 }.getOrNull()
 

@@ -4,7 +4,6 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
 import com.example.data.model.MessageRole
 import com.example.data.model.PlatformPreset
-import com.example.data.remote.gemini.GeminiClient
 import com.example.domain.bidi.BidiEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -104,7 +103,8 @@ object SharedLinkExtractor {
      */
     suspend fun extractFromUrl(
         url: String,
-        onProgress: ((String) -> Unit)? = null
+        onProgress: ((String) -> Unit)? = null,
+        aiStructurer: (suspend (String) -> String?)? = null
     ): Result<ChatSession> = withContext(Dispatchers.IO) {
         val cleanUrl = extractUrl(url) ?: return@withContext Result.failure(
             IllegalArgumentException("آدرس لینک معتبر نیست. لطفاً یک آدرس وب صحیح وارد کنید.")
@@ -188,17 +188,17 @@ object SharedLinkExtractor {
         // Tier 4: AI structuring if text was extracted but formatting was irregular. A minimum length
         // plus the conversation marker gate replace `usable(...)`, which cannot tell a scraped chrome
         // string from a real exchange.
-        if (rawCandidateLength > 0 && !cleanCandidateText.isNullOrBlank() && GeminiClient.hasValidApiKey()) {
+        if (rawCandidateLength > 0 && !cleanCandidateText.isNullOrBlank() && aiStructurer != null) {
             when {
                 cleanCandidateText.length < AI_STRUCTURING_MIN_CHARS -> diagnostics.add(
                     "${layer(4)}: فقط ${persian(cleanCandidateText.length)} کاراکار پاک‌شده ماند (حداقل ${persian(AI_STRUCTURING_MIN_CHARS)})؛ برای جلوگیری از هزینهٔ بی‌دلیل API فراخوانی نشد."
                 )
                 !looksLikeConversation(cleanCandidateText) -> diagnostics.add(
-                    "${layer(4)}: هیچ نشانهٔ گفتگو در متن نبود؛ پوستهٔ صفحه به Gemini داده نشد."
+                    "${layer(4)}: هیچ نشانهٔ گفتگو در متن نبود؛ پوستهٔ صفحه به هوش مصنوعی داده نشد."
                 )
                 else -> {
                     onProgress?.invoke("بازسازی ساختار مکالمه با هوش مصنوعی...")
-                    val parsed = structureUnstructuredTextWithAi(cleanCandidateText.take(8000), platform)
+                    val parsed = structureUnstructuredTextWithAi(cleanCandidateText.take(8000), platform, aiStructurer)
                     if (parsed != null && !usable(parsed)) {
                         diagnostics.add("${layer(4)}: ساختاردهی مصنوعی فقط یک سمت گفتگو برگرداند.")
                     }
@@ -791,7 +791,11 @@ object SharedLinkExtractor {
         )
     }
 
-    private suspend fun structureUnstructuredTextWithAi(text: String, platform: PlatformPreset): ChatSession? {
+    internal suspend fun structureUnstructuredTextWithAi(
+        text: String,
+        platform: PlatformPreset,
+        aiStructurer: suspend (String) -> String?
+    ): ChatSession? {
         return try {
             val prompt = """
                 Extract the conversational dialog turns from the following web page content.
@@ -809,7 +813,7 @@ object SharedLinkExtractor {
                 $text
             """.trimIndent()
 
-            val aiResponse = GeminiClient.generateRawContent(prompt).getOrNull() ?: return null
+            val aiResponse = aiStructurer(prompt) ?: return null
             val cleanJson = aiResponse.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
             TranscriptIngestionEngine.parseTranscript(cleanJson, platform)
         } catch (_: Exception) {
