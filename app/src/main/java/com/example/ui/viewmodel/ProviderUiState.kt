@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import com.example.data.local.AIDistillationEntity
 import com.example.data.local.ProviderKeyQuotaEntity
+import com.example.data.local.ProviderModelEntity
 import com.example.data.remote.gemini.GeminiClient
 import com.example.data.remote.provider.DiscoveredModel
 import com.example.data.remote.provider.ErrorKind
@@ -91,7 +92,8 @@ data class ProviderUiState(
     val selections: Map<ProviderId, String?> = emptyMap(),
     val activeKey: ProviderKeyMetadata? = null,
     val scan: ScanUiState? = null,
-    val quota: QuotaUiState? = null
+    val quota: QuotaUiState? = null,
+    val models: List<ProviderModelEntity> = emptyList()
 )
 
 data class DistillationProvenance(
@@ -100,19 +102,22 @@ data class DistillationProvenance(
     val requestedModel: String? = null,
     val modelUsed: String? = null,
     val operationId: String? = null,
-    val isLocal: Boolean = false
+    val isLocal: Boolean = false,
+    val attemptCount: Int? = null
 ) {
     companion object {
         fun fromModelProvenance(
             provenance: ModelProvenance,
-            operationId: String
+            operationId: String,
+            attemptCount: Int? = null
         ): DistillationProvenance = DistillationProvenance(
             providerId = provenance.providerId.id,
             keyRecordId = provenance.keyRecordId,
             requestedModel = provenance.requestedModelId,
             modelUsed = provenance.servedModelId ?: provenance.requestedModelId,
             operationId = operationId,
-            isLocal = false
+            isLocal = false,
+            attemptCount = attemptCount
         )
 
         fun local(operationId: String): DistillationProvenance = DistillationProvenance(
@@ -121,7 +126,8 @@ data class DistillationProvenance(
             requestedModel = GeminiClient.OFFLINE_MODEL_LABEL,
             modelUsed = GeminiClient.OFFLINE_MODEL_LABEL,
             operationId = operationId,
-            isLocal = true
+            isLocal = true,
+            attemptCount = 1
         )
 
         fun fromEntity(entity: AIDistillationEntity): DistillationProvenance = DistillationProvenance(

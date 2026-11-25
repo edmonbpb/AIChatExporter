@@ -706,6 +706,21 @@ class MainViewModel(
                 }
         }
 
+        viewModelScope.launch {
+            _providerState
+                .map { it.scan?.keyRecordId ?: it.activeKey?.keyRecordId }
+                .distinctUntilChanged()
+                .collectLatest { keyId ->
+                    if (keyId == null) {
+                        _providerState.value = _providerState.value.copy(models = emptyList())
+                    } else {
+                        providerDeps.catalog.observeModels(keyId).collect { modelList ->
+                            _providerState.value = _providerState.value.copy(models = modelList)
+                        }
+                    }
+                }
+        }
+
         // The draft file is the only trace of a conversation the user never pressed «ذخیره» on;
         // signing out deletes it, so nothing here comes back for an account that was left.
         viewModelScope.launch {
@@ -1509,10 +1524,15 @@ class MainViewModel(
             if (result.outcome == OperationOutcome.SUCCESS && !result.value.isNullOrBlank()) {
                 val text = BidiEngine.normalizePersianTypography(result.value)
                 val provenance = result.provenance?.let {
-                    DistillationProvenance.fromModelProvenance(it, operationId)
+                    DistillationProvenance.fromModelProvenance(
+                        it,
+                        operationId,
+                        attemptCount = result.attempts.size
+                    )
                 } ?: DistillationProvenance(
                     modelUsed = "unknown",
-                    operationId = operationId
+                    operationId = operationId,
+                    attemptCount = result.attempts.size
                 )
                 val recordId = persistDistillation(session, type, text, provenance)
                 _distillationState.value = _distillationState.value.copy(
@@ -1690,10 +1710,15 @@ class MainViewModel(
             if (result.outcome == OperationOutcome.SUCCESS && !result.value.isNullOrBlank()) {
                 val text = BidiEngine.normalizePersianTypography(result.value)
                 val provenance = result.provenance?.let {
-                    DistillationProvenance.fromModelProvenance(it, operationId)
+                    DistillationProvenance.fromModelProvenance(
+                        it,
+                        operationId,
+                        attemptCount = result.attempts.size
+                    )
                 } ?: DistillationProvenance(
                     modelUsed = "unknown",
-                    operationId = operationId
+                    operationId = operationId,
+                    attemptCount = result.attempts.size
                 )
                 val session = _activeSession.value
                 val savedId = _distillationState.value.savedId

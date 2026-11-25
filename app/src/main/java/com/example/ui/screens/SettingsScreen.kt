@@ -73,6 +73,9 @@ import com.example.BuildConfig
 import com.example.domain.bidi.BidiEngine
 import com.example.ui.components.AdaptiveLabel
 import com.example.data.remote.drive.DriveAuth
+import com.example.ui.screens.settings.ModelScanSection
+import com.example.ui.screens.settings.ProviderSettingsSection
+import com.example.ui.screens.settings.QuotaCountdown
 import com.example.ui.theme.AppFontFamilyPreset
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.Cyan40
@@ -93,6 +96,7 @@ fun SettingsScreen(
     val fontScale by viewModel.fontScale.collectAsState()
     val fontFamilyPreset by viewModel.fontFamilyPreset.collectAsState()
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
+    val providerState by viewModel.providerState.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
 
@@ -102,9 +106,6 @@ fun SettingsScreen(
         securityContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     }
 
-    // Only the key this device stored is shown here. `getActiveApiKey()` would also hand back the key
-    // built into the APK (GeminiClient.kt:55-64), and echoing that into a text field leaks it on screen.
-    var apiKeyInput by remember { mutableStateOf(viewModel.getStoredGeminiApiKey()) }
     var readerKeyInput by rememberSaveable(key = "reader_key_input") { mutableStateOf(viewModel.getReaderApiKey()) }
     val scrollState = rememberScrollState()
 
@@ -485,60 +486,46 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Gemini API Key Config Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "کلید اختصاصی Google Gemini API",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "جهت پالایش آنلاین با مدل پرسرعت Gemini 3.5 Flash، کلید API خود را وارد کنید یا از پنل Secrets در هوش مصنوعی استفاده نمایید.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = apiKeyInput,
-                    onValueChange = { apiKeyInput = it },
-                    label = { Text("Gemini API Key") },
-                    placeholder = { Text("AIzaSy...") },
-                    // The key now survives the run (MainViewModel.setCustomGeminiApiKey persists it), so the
-                    // field is masked exactly like the reader-key field below instead of echoing it.
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("gemini_api_key_input"),
-                    shape = RoundedCornerShape(8.dp),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = { viewModel.setCustomGeminiApiKey(apiKeyInput) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("save_api_key_btn"),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    AdaptiveLabel("ذخیرهٔ کلید Gemini")
-                }
+        // Multi-Provider Key, Quota & Model Scan Sections
+        ProviderSettingsSection(
+            state = providerState,
+            onAddKey = { providerId, label, secret ->
+                viewModel.addProviderKey(providerId, label, secret)
+            },
+            onSetKeyEnabled = { keyRecordId, enabled ->
+                viewModel.setProviderKeyEnabled(keyRecordId, enabled)
+            },
+            onSelectActiveProvider = { providerId ->
+                viewModel.selectActiveProvider(providerId)
+            },
+            onSelectKey = { providerId, keyRecordId ->
+                viewModel.selectProviderKey(providerId, keyRecordId)
+            },
+            onDeleteKey = { keyRecordId ->
+                viewModel.deleteProviderKey(keyRecordId)
+            },
+            onRescanKey = { keyRecordId ->
+                viewModel.rescanProviderKey(keyRecordId)
             }
+        )
+
+        if (providerState.quota != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            QuotaCountdown(
+                quota = providerState.quota,
+                usePersianDigits = usePersianDigits
+            )
+        }
+
+        if (providerState.scan != null || providerState.models.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            ModelScanSection(
+                scan = providerState.scan,
+                models = providerState.models,
+                usePersianDigits = usePersianDigits,
+                onConfirmPaidProbes = { cap -> viewModel.confirmPaidProbes(cap) },
+                onCancelScan = { viewModel.cancelProviderScan() }
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))

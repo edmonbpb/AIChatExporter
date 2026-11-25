@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,10 +71,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DistillationType
 import com.example.data.remote.gemini.GeminiClient
+import com.example.data.remote.provider.CredentialOrigin
 import com.example.domain.bidi.BidiEngine
 import com.example.ui.components.AdaptiveLabel
 import com.example.ui.components.AppScreen
 import com.example.ui.components.BidiText
+import com.example.ui.screens.settings.providerDisplayName
 import com.example.ui.theme.Cyan40
 import com.example.ui.theme.Indigo40
 import com.example.ui.viewmodel.MainViewModel
@@ -97,11 +100,29 @@ fun DistillationScreen(
     fun shown(value: String) = if (usePersianDigits) BidiEngine.toPersianDigits(value) else value
 
     // Provenance of the text on screen: operation-scoped from the active state or stored record.
+    val storedRecord = history.firstOrNull { it.id == state.savedId }
+    val activeProvenance = state.provenance
     val producedByModel: String? =
-        (history.firstOrNull { it.id == state.savedId }?.modelUsed ?: state.provenance?.modelUsed)
+        (storedRecord?.modelUsed ?: activeProvenance?.modelUsed)
             ?.takeUnless { it.isBlank() || it == "unknown" }
-    val isOfflineRun: Boolean = producedByModel == GeminiClient.OFFLINE_MODEL_LABEL
+    val isOfflineRun: Boolean =
+        activeProvenance?.isLocal == true || producedByModel == GeminiClient.OFFLINE_MODEL_LABEL
     val hasActiveProviderKey: Boolean = providerState.activeKey != null
+    val activeKeyLabel: String? = providerState.activeKey?.let { key ->
+        if (key.origin == CredentialOrigin.BUILD_TIME) "کلید داخلی" else key.label
+    }
+    val provenanceProviderId: String? = storedRecord?.providerId ?: activeProvenance?.providerId
+    val provenanceKeyRecordId: String? = storedRecord?.keyRecordId ?: activeProvenance?.keyRecordId
+    val provenanceKeyLabel: String? = provenanceKeyRecordId?.let { id ->
+        val matched = providerState.keys.firstOrNull { it.keyRecordId == id }
+        when {
+            matched == null -> id
+            matched.origin == CredentialOrigin.BUILD_TIME -> "کلید داخلی"
+            else -> matched.label
+        }
+    }
+    val provenanceRequestedModel: String? = storedRecord?.requestedModel ?: activeProvenance?.requestedModel
+    val attemptCountText: String? = activeProvenance?.attemptCount?.let { shown(it.toString()) }
     val engineHeaderFa: String = when {
         isOfflineRun -> "موتور پالایش هوشمند (قواعد محلی؛ به سرور ابری ارسال نشد)"
         producedByModel != null -> "موتور پالایش هوشمند (پاسخ مدل ابری: $producedByModel)"
@@ -198,6 +219,49 @@ fun DistillationScreen(
                             style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFCBD5E1))
                         )
                     }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Active Inference & Provenance Summary Card
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .testTag("active_inference_summary"),
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                val activeProviderName = providerState.activeProvider?.let { providerDisplayName(it) } ?: "انتخاب نشده"
+                val originLabel = when {
+                    isOfflineRun -> "محلی (آفلاین)"
+                    producedByModel != null -> "ابری"
+                    hasActiveProviderKey -> "ابری (آماده)"
+                    else -> "کلید ابری تنظیم نشده"
+                }
+                Text(
+                    text = "وضعیت پردازش: $originLabel • ارائه‌دهنده فعال: $activeProviderName • کلید فعال: ${activeKeyLabel ?: "انتخاب نشده"}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                )
+                if (producedByModel != null || provenanceProviderId != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val detailParts = buildList {
+                        add("منبع: ${if (isOfflineRun) "محلی" else "ابری"}")
+                        if (!provenanceProviderId.isNullOrBlank()) add("ارائه‌دهنده: $provenanceProviderId")
+                        if (!provenanceKeyLabel.isNullOrBlank()) add("کلید: $provenanceKeyLabel")
+                        if (!provenanceRequestedModel.isNullOrBlank()) add("مدل درخواستی: $provenanceRequestedModel")
+                        if (!producedByModel.isNullOrBlank()) add("مدل پاسخ‌گو: $producedByModel")
+                        if (!attemptCountText.isNullOrBlank()) add("تعداد تلاش: $attemptCountText")
+                    }
+                    Text(
+                        text = detailParts.joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = if (isOfflineRun) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                 }
             }
         }
@@ -303,6 +367,26 @@ fun DistillationScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                focusManager.clearFocus()
+                viewModel.runLocalDistillation()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .testTag("run_local_distillation_button"),
+            shape = RoundedCornerShape(10.dp),
+            enabled = !state.isLoading
+        ) {
+            AdaptiveLabel(
+                text = "پالایش محلی (آفلاین؛ بدون ارسال به سرور ابری)",
+                fontSize = 12.sp
+            )
         }
 
         // Error message if any
@@ -457,8 +541,24 @@ fun DistillationScreen(
 
                     // Says out loud which engine produced the text below, so a rule-based answer
                     // never reads as a Gemini reply and a cloud answer shows the id that answered.
+                    val provenanceLine = buildString {
+                        append(distillationProvenanceFa(producedByModel))
+                        if (!isOfflineRun && producedByModel != null) {
+                            val extras = buildList {
+                                if (!provenanceProviderId.isNullOrBlank()) add("ارائه‌دهنده: $provenanceProviderId")
+                                if (!provenanceKeyLabel.isNullOrBlank()) add("کلید: $provenanceKeyLabel")
+                                if (!provenanceRequestedModel.isNullOrBlank()) add("درخواستی: $provenanceRequestedModel")
+                                if (!attemptCountText.isNullOrBlank()) add("تلاش: $attemptCountText")
+                            }
+                            if (extras.isNotEmpty()) {
+                                append(" (")
+                                append(extras.joinToString(" • "))
+                                append(")")
+                            }
+                        }
+                    }
                     Text(
-                        text = distillationProvenanceFa(producedByModel),
+                        text = provenanceLine,
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = if (isOfflineRun) Color(0xFFB45309)
                             else MaterialTheme.colorScheme.onSurfaceVariant,
