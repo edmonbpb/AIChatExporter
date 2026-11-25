@@ -123,7 +123,8 @@ data class ProviderDependencies(
     val catalog: ModelCatalogRepository,
     val scans: ModelScanService,
     val inference: InferenceService,
-    val clock: Clock = SystemClock
+    val clock: Clock = SystemClock,
+    val db: AppDatabase? = null
 )
 
 data class ExportUiState(
@@ -229,7 +230,7 @@ class MainViewModel(
     // root screens walk the first one with an account of their own.
     constructor(application: Application) : this(application, accountServiceFor(application))
 
-    private val db = AppDatabase.getInstance(application)
+    private val db = providers?.db ?: AppDatabase.getInstance(application)
     private val chatDao = db.chatDao()
     private val distillationDao = db.distillationDao()
     private val exportDao = db.exportDao()
