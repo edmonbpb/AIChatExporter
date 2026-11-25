@@ -11,7 +11,8 @@ import org.json.JSONObject
 
 object ProviderErrors {
   private val PACIFIC_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-  private val GO_DURATION_PART_REGEX = Regex("""(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)""")
+  private val GO_DURATION_PART_REGEX =
+    Regex("(\\d+(?:\\.\\d+)?)(ns|us|\\u00b5s|\\u03bcs|ms|s|m|h)")
   private val RFC3339_IN_TEXT_REGEX =
     Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})""")
 
@@ -48,8 +49,8 @@ object ProviderErrors {
           "s" -> 1_000.0
           "ms" -> 1.0
           "us",
-          "µs",
-          "μs" -> 0.001
+          "\u00b5s",
+          "\u03bcs" -> 0.001
           "ns" -> 0.000001
           else -> return null
         }
