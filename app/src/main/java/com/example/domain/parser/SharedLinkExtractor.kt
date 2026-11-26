@@ -94,6 +94,7 @@ object SharedLinkExtractor {
             lower.contains("deepseek.com") -> PlatformPreset.DEEPSEEK
             lower.contains("gemini.google.com") || lower.contains("aistudio.google.com") -> PlatformPreset.GEMINI
             lower.contains("perplexity.ai") -> PlatformPreset.PERPLEXITY
+            lower.contains("grok.com") || lower.contains("x.ai") -> PlatformPreset.GROK
             else -> PlatformPreset.CUSTOM
         }
     }
@@ -517,6 +518,11 @@ object SharedLinkExtractor {
                 extractPerplexityFromHtml(html, cleanUrl)?.takeIf { usable(it) }
                     ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
             }
+            PlatformPreset.GROK -> {
+                extractGrokFromHtml(html, cleanUrl)?.takeIf { usable(it) }
+                    ?: extractGenericNextData(html, platform)?.takeIf { usable(it) }
+                    ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
+            }
             else -> {
                 extractGenericNextData(html, platform)?.takeIf { usable(it) }
                     ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
@@ -710,9 +716,39 @@ object SharedLinkExtractor {
     private fun extractPerplexityFromHtml(html: String, fallbackUrl: String): ChatSession? {
         try {
             val titleMatcher = Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE).matcher(html)
-            val title = if (titleMatcher.find()) titleMatcher.group(1)?.replace(Regex("- Perplexity.*"), "")?.trim() ?: "جستجوی Perplexity" else "جستجوی Perplexity"
+            val title = if (titleMatcher.find()) {
+                titleMatcher.group(1)?.replace(Regex("(?i)(ChatGPT|Claude|Perplexity|DeepSeek|Grok)\\s*[-|:].*"), "")?.trim()
+                    ?.ifBlank { "Imported Conversation" } ?: "Imported Conversation"
+            } else "Imported Conversation"
+
             val nextData = extractGenericNextData(html, PlatformPreset.PERPLEXITY)
             if (nextData != null) return nextData.copy(title = title)
+        } catch (_: Exception) {}
+        return null
+    }
+
+    private fun extractGrokFromHtml(html: String, fallbackUrl: String): ChatSession? {
+        try {
+            val titleMatcher = Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE).matcher(html)
+            val title = if (titleMatcher.find()) {
+                titleMatcher.group(1)
+                    ?.replace(Regex("(?i)\\s*\\|\\s*Shared Grok Conversation\\s*$"), "")
+                    ?.replace(Regex("(?i)\\s*[-|:]\\s*(Grok|X\\.ai).*$"), "")
+                    ?.trim()
+                    ?.ifBlank { "Imported Grok Conversation" } ?: "Imported Grok Conversation"
+            } else "Imported Grok Conversation"
+
+            val text = stripHtmlToText(html)
+            if (text.length > 100) {
+                val parsed = TranscriptIngestionEngine.parseTranscript(text, PlatformPreset.GROK)
+                if (parsed.messages.isNotEmpty()) {
+                    return parsed.copy(
+                        title = title,
+                        platform = PlatformPreset.GROK,
+                        modelName = PlatformPreset.GROK.displayName
+                    )
+                }
+            }
         } catch (_: Exception) {}
         return null
     }
@@ -1024,7 +1060,7 @@ private val SHARE_USER_SPEAKER_NAMES = listOf(
 /** Model-side names, likewise longest first: `Claude responded` must not bind as `Claude`. */
 private val SHARE_MODEL_SPEAKER_NAMES = listOf(
     "Claude responded", "Claude replied", "Claude said", "ChatGPT said", "هوش مصنوعی", "DeepSeek",
-    "Perplexity", "Assistant", "ChatGPT", "Claude", "Gemini", "Ollama", "Model", "پاسخ", "AI"
+    "Perplexity", "Grok said", "Assistant", "ChatGPT", "Claude", "Gemini", "Grok", "Ollama", "Model", "پاسخ", "AI"
 )
 
 /**

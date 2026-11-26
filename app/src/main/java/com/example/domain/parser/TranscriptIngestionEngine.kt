@@ -54,6 +54,7 @@ object TranscriptIngestionEngine {
             lower.contains("chatgpt") || lower.contains("gpt-4") || lower.contains("gpt-3") || lower.contains("you said:") -> PlatformPreset.CHATGPT
             lower.contains("gemini") || lower.contains("google ai") || lower.contains("gemini-") -> PlatformPreset.GEMINI
             lower.contains("perplexity") || lower.contains("sources:") -> PlatformPreset.PERPLEXITY
+            lower.contains("grok") || lower.contains("x.ai") -> PlatformPreset.GROK
             lower.contains("ollama") || lower.contains("openwebui") || lower.contains("llama") -> PlatformPreset.OLLAMA
             else -> PlatformPreset.CUSTOM
         }

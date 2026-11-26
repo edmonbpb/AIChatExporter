@@ -313,7 +313,7 @@ fun ImportScreen(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "پشتیبانی از لینک‌های ChatGPT، Claude، Perplexity و DeepSeek",
+                                    text = "پشتیبانی از لینک‌های ChatGPT، Claude، Perplexity، DeepSeek و Grok",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 11.sp

@@ -17,6 +17,7 @@ enum class PlatformPreset(
     GEMINI("gemini", "Google Gemini", "🔵", 0xFF2563EB),
     DEEPSEEK("deepseek", "DeepSeek", "🟣", 0xFF7C3AED),
     PERPLEXITY("perplexity", "Perplexity AI", "🌐", 0xFF0D9488),
+    GROK("grok", "Grok", "⚫", 0xFF111827),
     OLLAMA("ollama", "Ollama / Local", "🦙", 0xFF475569),
     CUSTOM("custom", "سفارشی / عمومی", "⚡", 0xFF6366F1);
 
