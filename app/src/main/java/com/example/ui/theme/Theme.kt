@@ -6,7 +6,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -29,8 +32,58 @@ enum class AppThemePreset(
     PEARL_LIGHT("pearl_light", "مرواریدی روز (روشن)", Color(0xFF4338CA), Color(0xFF0D9488), Color(0xFFF8FAFC), false);
 
     companion object {
-        fun fromId(id: String): AppThemePreset = values().firstOrNull { it.id == id } ?: OBSIDIAN
+        fun fromId(id: String?): AppThemePreset = values().firstOrNull { it.id == id } ?: OBSIDIAN
     }
+}
+
+/**
+ * A closed palette for the base colour of ordinary interface text and conversation messages.
+ *
+ * It is deliberately not a colour picker: every entry carries a readable variant for a dark theme
+ * and one for a light theme, so the user cannot paint body text in a colour that disappears into
+ * the background. [DEFAULT] means "leave the theme's own text role alone".
+ *
+ * Semantic colours are never taken from here: error, warning, success, links, selection and the
+ * navigation state colours keep their own values.
+ */
+enum class AppTextColorPreset(
+    val id: String,
+    val titleFa: String,
+    private val darkArgb: Long?,
+    private val lightArgb: Long?
+) {
+    DEFAULT("default", "پیش‌فرض تم", null, null),
+    SNOW("snow", "سفید برفی", 0xFFF8FAFC, 0xFF0F172A),
+    IVORY("ivory", "شیری گرم", 0xFFFDF6E3, 0xFF3B3226),
+    MINT("mint", "نعنایی", 0xFFA7F3D0, 0xFF065F46),
+    SKY("sky", "آبی آسمانی", 0xFFBAE6FD, 0xFF0C4A6E),
+    ROSE("rose", "گلبهی", 0xFFFECDD3, 0xFF881337),
+    GOLD("gold", "طلایی", 0xFFFDE68A, 0xFF713F12);
+
+    /** The text colour for this preset, or null when the theme's own role must be kept. */
+    fun textColorOrNull(isDark: Boolean): Color? =
+        (if (isDark) darkArgb else lightArgb)?.let { Color(it) }
+
+    /** The dot drawn in the settings palette; [DEFAULT] shows the theme's normal text colour. */
+    fun swatch(isDark: Boolean): Color =
+        textColorOrNull(isDark) ?: if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+
+    companion object {
+        fun fromId(id: String?): AppTextColorPreset = values().firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
+ * The base colour chosen for ordinary text, or [Color.Unspecified] while the user has not
+ * customised it. Text composables that would otherwise fall back to a hardcoded colour read this.
+ */
+val LocalAppTextColor = staticCompositionLocalOf { Color.Unspecified }
+
+/** The base colour ordinary text should use right now: the user's choice, else the theme's role. */
+@Composable
+fun appBaseTextColor(): Color {
+    val custom = LocalAppTextColor.current
+    return if (custom.isSpecified) custom else MaterialTheme.colorScheme.onSurface
 }
 
 enum class AppFontFamilyPreset(val id: String, val titleFa: String, val fontFamily: FontFamily) {
@@ -44,7 +97,7 @@ enum class AppFontFamilyPreset(val id: String, val titleFa: String, val fontFami
     MONOSPACE("monospace", "یکدست و فنی (مونو)", FontFamily.Monospace);
 
     companion object {
-        fun fromId(id: String): AppFontFamilyPreset = values().firstOrNull { it.id == id } ?: VAZIRMATN
+        fun fromId(id: String?): AppFontFamilyPreset = values().firstOrNull { it.id == id } ?: VAZIRMATN
     }
 }
 
@@ -153,99 +206,43 @@ private val PearlLightColorScheme = lightColorScheme(
     outlineVariant = Color(0xFFE2E8F0)
 )
 
-fun createScaledTypography(fontScale: Float, fontFamily: FontFamily): Typography {
+/**
+ * Builds the Material3 type scale from the chosen font and scale.
+ *
+ * The base text colour is deliberately NOT baked into these styles: a style colour outranks the
+ * content colour a button or badge provides, which would repaint every button label. The colour is
+ * applied to the `onSurface` / `onBackground` / `onSurfaceVariant` roles instead, so ordinary text
+ * follows it while anything with its own colour keeps it.
+ */
+fun createScaledTypography(
+    fontScale: Float,
+    fontFamily: FontFamily
+): Typography {
     val scale = fontScale.coerceIn(0.75f, 1.4f)
+
+    fun style(size: Int, lineHeight: Int, weight: FontWeight) = TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = weight,
+        fontSize = (size * scale).sp,
+        lineHeight = (lineHeight * scale).sp
+    )
+
     return Typography(
-        displayLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (32 * scale).sp,
-            lineHeight = (40 * scale).sp
-        ),
-        headlineMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (24 * scale).sp,
-            lineHeight = (32 * scale).sp
-        ),
-        titleLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (20 * scale).sp,
-            lineHeight = (28 * scale).sp
-        ),
-        titleMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (16 * scale).sp,
-            lineHeight = (24 * scale).sp
-        ),
-        bodyLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (15 * scale).sp,
-            lineHeight = (24 * scale).sp
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (14 * scale).sp,
-            lineHeight = (20 * scale).sp
-        ),
-        bodySmall = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (12 * scale).sp,
-            lineHeight = (16 * scale).sp
-        ),
-        labelLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = (14 * scale).sp,
-            lineHeight = (20 * scale).sp
-        ),
-        labelSmall = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (10 * scale).sp,
-            lineHeight = (14 * scale).sp
-        ),
-        displayMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (28 * scale).sp,
-            lineHeight = (36 * scale).sp
-        ),
-        displaySmall = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (24 * scale).sp,
-            lineHeight = (32 * scale).sp
-        ),
-        headlineLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (32 * scale).sp,
-            lineHeight = (40 * scale).sp
-        ),
-        headlineSmall = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = (24 * scale).sp,
-            lineHeight = (32 * scale).sp
-        ),
-        titleSmall = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = (14 * scale).sp,
-            lineHeight = (20 * scale).sp
-        ),
-        labelMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = (12 * scale).sp,
-            lineHeight = (16 * scale).sp
-        )
+        displayLarge = style(32, 40, FontWeight.Bold),
+        displayMedium = style(28, 36, FontWeight.Normal),
+        displaySmall = style(24, 32, FontWeight.Normal),
+        headlineLarge = style(32, 40, FontWeight.Normal),
+        headlineMedium = style(24, 32, FontWeight.SemiBold),
+        headlineSmall = style(24, 32, FontWeight.Normal),
+        titleLarge = style(20, 28, FontWeight.Bold),
+        titleMedium = style(16, 24, FontWeight.SemiBold),
+        titleSmall = style(14, 20, FontWeight.Medium),
+        bodyLarge = style(15, 24, FontWeight.Normal),
+        bodyMedium = style(14, 20, FontWeight.Normal),
+        bodySmall = style(12, 16, FontWeight.Normal),
+        labelLarge = style(14, 20, FontWeight.Medium),
+        labelMedium = style(12, 16, FontWeight.Medium),
+        labelSmall = style(10, 14, FontWeight.Normal)
     )
 }
 
@@ -254,9 +251,11 @@ fun AIChatExporterTheme(
     themePreset: AppThemePreset = AppThemePreset.OBSIDIAN,
     fontScale: Float = 1.0f,
     fontFamilyPreset: AppFontFamilyPreset = AppFontFamilyPreset.VAZIRMATN,
+    textColorPreset: AppTextColorPreset = AppTextColorPreset.DEFAULT,
+    textColorCustomized: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (themePreset) {
+    val baseColorScheme = when (themePreset) {
         AppThemePreset.OBSIDIAN -> ObsidianColorScheme
         AppThemePreset.MIDNIGHT_NAVY -> MidnightNavyColorScheme
         AppThemePreset.CYBERPUNK_EMERALD -> CyberpunkEmeraldColorScheme
@@ -264,11 +263,29 @@ fun AIChatExporterTheme(
         AppThemePreset.PEARL_LIGHT -> PearlLightColorScheme
     }
 
-    val dynamicTypography = createScaledTypography(fontScale, fontFamilyPreset.fontFamily)
+    // Only the ordinary text roles move. error, primary/secondary/tertiary, outline and the
+    // navigation state colours keep the theme's own values, so nothing functional loses its meaning.
+    val baseTextColor = if (textColorCustomized) textColorPreset.textColorOrNull(themePreset.isDark) else null
+    val colorScheme = if (baseTextColor == null) {
+        baseColorScheme
+    } else {
+        baseColorScheme.copy(
+            onSurface = baseTextColor,
+            onBackground = baseTextColor,
+            onSurfaceVariant = baseTextColor
+        )
+    }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = dynamicTypography,
-        content = content
+    val dynamicTypography = createScaledTypography(
+        fontScale = fontScale,
+        fontFamily = fontFamilyPreset.fontFamily
     )
+
+    CompositionLocalProvider(LocalAppTextColor provides (baseTextColor ?: Color.Unspecified)) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = dynamicTypography,
+            content = content
+        )
+    }
 }

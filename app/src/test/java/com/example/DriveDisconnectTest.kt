@@ -5,6 +5,9 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -101,7 +104,9 @@ class DriveDisconnectTest {
 
         compose.onNodeWithTag("disconnect_btn").performClick()
         compose.onNodeWithText(ASK_BEFORE_DISCONNECT).assertIsDisplayed()
-        compose.onNodeWithText(CONFIRM_DISCONNECT).performClick()
+        // Scoped to the dialog: the card's own button carries the same two words, so a bare text
+        // match would find both.
+        compose.onNode(hasText(CONFIRM_DISCONNECT) and hasAnyAncestor(isDialog())).performClick()
 
         // What the view model holds: the Drive link is off and the session is untouched.
         assertFalse("the link is dropped", viewModel.driveLinked.value)

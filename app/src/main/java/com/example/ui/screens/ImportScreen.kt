@@ -241,8 +241,7 @@ fun ImportScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         AdaptiveLabel(
-                            "استخراج از لینک (URL)",
-                            itemCount = 2,
+                            "استخراج از لینک",
                             fontWeight = if (importMode == 0) FontWeight.Bold else FontWeight.Medium,
                             color = if (importMode == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -400,7 +399,7 @@ fun ImportScreen(
                             ) {
                                 Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                AdaptiveLabel("جایگذاری از کلیپ‌بورد", fontSize = 12.sp, itemCount = 2)
+                                AdaptiveLabel("جایگذاری", fontSize = 12.sp)
                             }
 
                             Button(
@@ -609,7 +608,7 @@ fun ImportScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        AdaptiveLabel("بارگذاری فایل (JSON/TXT/MD)", fontSize = 12.sp, itemCount = 2)
+                        AdaptiveLabel("بارگذاری فایل", fontSize = 12.sp)
                     }
 
                     OutlinedButton(

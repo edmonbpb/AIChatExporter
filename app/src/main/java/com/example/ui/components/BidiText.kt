@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.example.data.model.TextDirection as AppTextDirection
 import com.example.domain.bidi.BidiEngine
+import com.example.ui.theme.LocalAppTextColor
 
 @Composable
 fun BidiText(
@@ -51,10 +53,14 @@ fun BidiText(
 
     val composeDirection = bidiTextDirection(direction)
 
+    // A caller that names no colour gets the user's base text colour (when they picked one);
+    // an explicit colour — error, warning, link — is never overridden here.
+    val resolvedColor = if (color.isSpecified) color else LocalAppTextColor.current
+
     Text(
         text = annotated,
         modifier = modifier,
-        color = color,
+        color = resolvedColor,
         style = style.copy(
             textAlign = textAlign,
             textDirection = composeDirection
@@ -171,12 +177,15 @@ fun AdaptiveLabel(
         measuredWidthDp > 0 -> measuredWidthDp
         else -> LocalConfiguration.current.screenWidthDp
     }
+    // When measuredWidthDp is used, it is already the width of THIS single composable slot,
+    // not the parent row's width. Dividing it again by itemCount shrinks the budget 2x-3x.
+    val effectiveItemCount = if (availableDp == 0 && measuredWidthDp > 0) 1 else itemCount
     val effectiveFontSize = when {
         fontSize.isSpecified -> fontSize.value
         style.fontSize.isSpecified -> style.fontSize.value
         else -> 12f
     }
-    val mode = labelMode(widthDp, itemCount, text.length, effectiveFontSize)
+    val mode = labelMode(widthDp, effectiveItemCount, text.length, effectiveFontSize)
 
     // Alignment and direction ride on the style, exactly like BidiText does, because the Material3
     // Text overload has no textDirection parameter of its own.

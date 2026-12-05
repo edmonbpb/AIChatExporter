@@ -48,7 +48,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,16 +60,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.bidi.BidiEngine
+import com.example.ui.theme.appBaseTextColor
 
 // At this many tabs (or more) the label text is dropped from the bottom bar and only the icon is
 // drawn, with the full label kept as a spoken description on the item. Measured on emulator-5554
@@ -123,9 +132,16 @@ fun AppBottomNavBar(
     currentSessionExported: Boolean = false,
     // Required rather than defaulted on purpose: a call site that forgets it fails to compile
     // instead of quietly drawing Latin digits on a screen set to Persian digits.
-    usePersianDigits: Boolean
+    usePersianDigits: Boolean,
+    // Effective text settings for this bar. They are resolved by the caller (global choice wins
+    // over the local one only when the user customised it), so nothing here has to know why.
+    navTextScale: Float = 1f,
+    navFontFamily: FontFamily? = null,
+    breadcrumbTextScale: Float = 1f,
+    breadcrumbFontFamily: FontFamily? = null
 ) {
     val density = LocalDensity.current
+    val navScale = navTextScale.coerceIn(0.8f, 1.6f)
 
     // The library tabs (fun shown in LibraryScreen.kt) use this same local helper shape: one place
     // in the composable decides whether a number is drawn with Persian digits, so nothing on this
@@ -150,6 +166,13 @@ fun AppBottomNavBar(
     // Dynamic layout coordinate tracking for fluid bubble sliding
     val tabPositions = remember { mutableStateMapOf<AppScreen, Float>() }
     val tabWidths = remember { mutableStateMapOf<AppScreen, Float>() }
+    // Measured width of each tab's actual content (icon + label), so the bubble can hug the
+    // label it sits behind instead of stretching to a fixed fraction of the tab column.
+    val tabContentWidths = remember { mutableStateMapOf<AppScreen, Float>() }
+    // The pill container's own origin on screen: tab centers are measured relative to the tabs
+    // Row (which carries horizontal padding), so they must be rebased onto this origin or the
+    // bubble lands one padding-width (4dp) off-center on every tab.
+    var navBarOriginX by remember { mutableStateOf(0f) }
 
     val targetCenterX = tabPositions[currentScreen] ?: 0f
     val targetTabWidth = tabWidths[currentScreen] ?: 60f
@@ -164,9 +187,25 @@ fun AppBottomNavBar(
         label = "sliding_bubble_center_x"
     )
 
-    // Dynamic bubble width adjustment (subtle squash & stretch)
+    // Dynamic bubble width adjustment (subtle squash & stretch).
+    // The bubble hugs the tab's measured content (icon + label) and scales breathing room with
+    // screen/tab size, so it stays adaptive on small phones and large screens alike. It is
+    // clamped to the usable navigation width, not to the tab column width.
     val animatedBubbleWidth by animateFloatAsState(
-        targetValue = (targetTabWidth * 0.90f).coerceIn(48f, 92f),
+        targetValue = with(density) {
+            val contentPx = tabContentWidths[currentScreen] ?: 0f
+            val maxBubblePx = (tabPositions.size.coerceAtLeast(1) * (tabWidths.values.maxOrNull() ?: 0f)).let { navWidth ->
+                (navWidth - 8.dp.toPx()).coerceAtLeast(48.dp.toPx())
+            }
+            if (contentPx > 0f) {
+                val horizontalPaddingPx = (contentPx * 0.18f)
+                    .coerceIn(10.dp.toPx(), 22.dp.toPx())
+                (contentPx + horizontalPaddingPx * 2f)
+                    .coerceIn(52.dp.toPx(), maxBubblePx)
+            } else {
+                (targetTabWidth * 0.90f).coerceIn(48.dp.toPx(), 92.dp.toPx())
+            }
+        },
         animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
         label = "sliding_bubble_width"
     )
@@ -181,13 +220,17 @@ fun AppBottomNavBar(
             .background(Color.Transparent)
             .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp + navBarInset)
     ) {
-        // Step Breadcrumb Tracker (Only shown if active workflow is in progress)
+        // Step Breadcrumb Tracker: keep it mounted while a session is active so switching
+        // between workflow screens (IMPORT/WORKSPACE/...) and side tabs (LIBRARY/SETTINGS)
+        // does not change bottom-bar height and make the page/nav jump.
         if (progressiveEnabled && hasActiveSession) {
             WorkflowBreadcrumbIndicator(
                 currentScreen = currentScreen,
                 unlockedScreens = unlockedScreens,
                 usePersianDigits = usePersianDigits,
-                currentSessionExported = currentSessionExported
+                currentSessionExported = currentSessionExported,
+                textScale = breadcrumbTextScale,
+                fontFamily = breadcrumbFontFamily
             )
             Spacer(modifier = Modifier.height(6.dp))
         }
@@ -226,13 +269,19 @@ fun AppBottomNavBar(
                     shape = RoundedCornerShape(33.dp)
                 )
                 .testTag("main_navigation_bar"),
-            contentAlignment = Alignment.CenterStart
+            contentAlignment = androidx.compose.ui.AbsoluteAlignment.CenterLeft
         ) {
+            // Origin anchor for rebasing tab centers (see navBarOriginX above).
+            Box(
+                modifier = Modifier
+                    .onGloballyPositioned { navBarOriginX = it.positionInRoot().x }
+            )
             // 🌟 1. The Fluid Sliding Active Bubble Indicator (Hardware Accelerated via graphicsLayer)
+            // Using AbsoluteAlignment.CenterLeft ensures translationX works identically in RTL and LTR.
             if (targetCenterX > 0f) {
                 Box(
                     modifier = Modifier
-                        .height(52.dp)
+                        .height(58.dp)
                         .graphicsLayer {
                             translationX = animatedCenterX - (animatedBubbleWidth / 2f)
                         }
@@ -313,7 +362,11 @@ fun AppBottomNavBar(
                                 onScreenSelected(screen)
                             }
                             .onGloballyPositioned { coordinates ->
-                                val center = coordinates.positionInParent().x + (coordinates.size.width / 2f)
+                                // Rebase onto the pill container origin: positionInParent is
+                                // relative to the padded tabs Row, translationX is applied in the
+                                // pill Box coordinate space.
+                                val center = coordinates.positionInRoot().x +
+                                    (coordinates.size.width / 2f) - navBarOriginX
                                 tabPositions[screen] = center
                                 tabWidths[screen] = coordinates.size.width.toFloat()
                             }
@@ -328,7 +381,9 @@ fun AppBottomNavBar(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.graphicsLayer {
+                            modifier = Modifier
+                                .onGloballyPositioned { tabContentWidths[screen] = it.size.width.toFloat() }
+                                .graphicsLayer {
                                 scaleX = iconScale
                                 scaleY = iconScale
                                 translationY = iconLift
@@ -341,14 +396,24 @@ fun AppBottomNavBar(
                                             containerColor = Color(0xFF10B981),
                                             contentColor = Color.White
                                         ) {
-                                            Text("✓", fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "✓",
+                                                fontSize = (8.5f * navScale).sp,
+                                                fontFamily = navFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
                                     } else if (screen.stepIndex != null && selected) {
                                         Badge(
                                             containerColor = Color.White.copy(alpha = 0.25f),
                                             contentColor = Color.White
                                         ) {
-                                            Text(shown(screen.stepIndex.toString()), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = shown(screen.stepIndex.toString()),
+                                                fontSize = (8.5f * navScale).sp,
+                                                fontFamily = navFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
                                     }
                                 }
@@ -366,9 +431,13 @@ fun AppBottomNavBar(
                             if (showItemLabels) {
                                 Spacer(modifier = Modifier.height(2.dp))
 
+                                // The bar's own geometry (66dp floor, 20dp icon, 58dp bubble) stays
+                                // fixed; only the label text follows the scale/family it was given.
                                 Text(
                                     text = screen.titleFa,
-                                    fontSize = if (selected) 10.5.sp else 9.5.sp,
+                                    modifier = Modifier.testTag("nav_label_${screen.testTag}"),
+                                    fontSize = ((if (selected) 10.5f else 9.5f) * navScale).sp,
+                                    fontFamily = navFontFamily,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = contentColor,
                                     maxLines = 1,
@@ -388,11 +457,25 @@ private fun WorkflowBreadcrumbIndicator(
     currentScreen: AppScreen,
     unlockedScreens: Set<AppScreen>,
     usePersianDigits: Boolean,
-    currentSessionExported: Boolean
+    currentSessionExported: Boolean,
+    textScale: Float = 1f,
+    fontFamily: FontFamily? = null
 ) {
     // The rail is drawn outside AppBottomNavBar's body, so it wraps the same preference locally
     // rather than reaching into the caller.
     fun shown(value: String) = if (usePersianDigits) BidiEngine.toPersianDigits(value) else value
+
+    val scale = textScale.coerceIn(0.8f, 1.6f)
+    // Dots, connectors and gaps grow with the text so a larger label is never clipped by a dot that
+    // stayed 14dp. State colours (current/completed/locked) keep their own meaning.
+    val dotSize = (14f * scale).dp
+    val numberFontSize = 8f * scale
+    val labelFontSize = 8.5f * scale
+    val gap = (4f * scale).dp
+    val connectorGap = (3f * scale).dp
+    val connectorWidth = (6f * scale).dp
+    // Ordinary (not current, not completed) step text follows the user's base text colour.
+    val normalTextColor = appBaseTextColor()
 
     val workflowSteps = listOf(
         AppScreen.IMPORT,
@@ -407,7 +490,7 @@ private fun WorkflowBreadcrumbIndicator(
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xFF0F172A).copy(alpha = 0.7f))
             .border(0.5.dp, Color(0xFF334155).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -436,32 +519,51 @@ private fun WorkflowBreadcrumbIndicator(
                 // Step Dot / Number
                 Box(
                     modifier = Modifier
-                        .size(14.dp)
+                        .size(dotSize)
+                        .testTag("breadcrumb_dot_${step.testTag}")
                         .clip(CircleShape)
                         .background(stepColor),
                     contentAlignment = Alignment.Center
                 ) {
+                    val stepNumberStyle = TextStyle(
+                        fontFamily = fontFamily,
+                        fontSize = numberFontSize.sp,
+                        lineHeight = numberFontSize.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    )
                     if (isPassed) {
-                        Text("✓", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "✓",
+                            color = Color.White,
+                            style = stepNumberStyle
+                        )
                     } else {
                         Text(
                             text = shown(step.stepIndex.toString()),
                             color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else Color.White,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
+                            style = stepNumberStyle
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(gap))
                 // maxLines = 1 + Ellipsis is the guard: a step label that does not fit its share is
                 // truncated (the full string still reaches TalkBack through the Text semantics node),
                 // it never grows the row to ten one-character lines.
                 Text(
                     text = step.titleFa,
-                    modifier = Modifier.weight(1f, fill = false),
-                    fontSize = 10.sp,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("breadcrumb_label_${step.testTag}"),
+                    fontSize = labelFontSize.sp,
+                    fontFamily = fontFamily,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else normalTextColor,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -469,16 +571,16 @@ private fun WorkflowBreadcrumbIndicator(
 
                 // Connector line between steps
                 if (index < workflowSteps.size - 1) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(connectorGap))
                     Box(
                         modifier = Modifier
-                            .width(16.dp)
+                            .width(connectorWidth)
                             .height(2.dp)
                             .background(
                                 if (isPassed) Color(0xFF10B981) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                             )
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(connectorGap))
                 }
             }
         }

@@ -200,7 +200,7 @@ fun AuthScreen(
                                 selectedTab = 0
                                 errorMessage = null
                             },
-                            text = { AdaptiveLabel("ورود به برنامه", itemCount = 2, fontWeight = FontWeight.Bold) },
+                            text = { AdaptiveLabel("ورود به برنامه", fontSize = 13.sp, fontWeight = FontWeight.Bold) },
                             modifier = Modifier.testTag("tab_login")
                         )
                         Tab(
@@ -209,7 +209,7 @@ fun AuthScreen(
                                 selectedTab = 1
                                 errorMessage = null
                             },
-                            text = { AdaptiveLabel("ساخت حساب کاربری", itemCount = 2, fontWeight = FontWeight.Bold) },
+                            text = { AdaptiveLabel("ساخت حساب", fontSize = 13.sp, fontWeight = FontWeight.Bold) },
                             modifier = Modifier.testTag("tab_signup")
                         )
                     }

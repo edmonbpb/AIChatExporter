@@ -69,6 +69,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VerificationScreen
 import com.example.ui.screens.WorkspaceScreen
 import com.example.ui.theme.AIChatExporterTheme
+import com.example.ui.theme.effectiveFontFamily
+import com.example.ui.theme.effectiveTextScale
 import com.example.ui.viewmodel.MainViewModel
 import kotlin.system.exitProcess
 
@@ -99,11 +101,15 @@ class MainActivity : FragmentActivity() {
             val themePreset by viewModel.currentThemePreset.collectAsState()
             val fontScale by viewModel.fontScale.collectAsState()
             val fontFamilyPreset by viewModel.fontFamilyPreset.collectAsState()
+            val textColorPreset by viewModel.textColorPreset.collectAsState()
+            val textColorCustomized by viewModel.globalTextColorCustomized.collectAsState()
 
             AIChatExporterTheme(
                 themePreset = themePreset,
                 fontScale = fontScale,
-                fontFamilyPreset = fontFamilyPreset
+                fontFamilyPreset = fontFamilyPreset,
+                textColorPreset = textColorPreset,
+                textColorCustomized = textColorCustomized
             ) {
                 val userProfile by viewModel.userProfile.collectAsState()
                 val appLockEnabled by viewModel.appLockEnabled.collectAsState()
@@ -442,6 +448,23 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
             val unlockedScreens by viewModel.unlockedScreens.collectAsState()
             val progressiveEnabled by viewModel.progressiveWorkflowEnabled.collectAsState()
             val usePersianDigits by viewModel.usePersianDigits.collectAsState()
+            val navTextScale by viewModel.navTextScale.collectAsState()
+            val navFontFamilyPreset by viewModel.navFontFamilyPreset.collectAsState()
+            val breadcrumbTextScale by viewModel.breadcrumbTextScale.collectAsState()
+            val breadcrumbFontFamilyPreset by viewModel.breadcrumbFontFamilyPreset.collectAsState()
+            val globalTextScaleCustomized by viewModel.globalTextScaleCustomized.collectAsState()
+            val globalFontFamilyCustomized by viewModel.globalFontFamilyCustomized.collectAsState()
+            val fontScale by viewModel.fontScale.collectAsState()
+            val fontFamilyPreset by viewModel.fontFamilyPreset.collectAsState()
+
+            // A global feature the user explicitly customised wins; an untouched global default
+            // lets each navigation component keep its own saved value.
+            val effectiveNavScale = effectiveTextScale(fontScale, globalTextScaleCustomized, navTextScale)
+            val effectiveNavFamily = effectiveFontFamily(fontFamilyPreset, globalFontFamilyCustomized, navFontFamilyPreset)
+            val effectiveBreadcrumbScale = effectiveTextScale(fontScale, globalTextScaleCustomized, breadcrumbTextScale)
+            val effectiveBreadcrumbFamily =
+                effectiveFontFamily(fontFamilyPreset, globalFontFamilyCustomized, breadcrumbFontFamilyPreset)
+
             AppBottomNavBar(
                 currentScreen = currentScreen,
                 unlockedScreens = unlockedScreens,
@@ -449,6 +472,10 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
                 progressiveEnabled = progressiveEnabled,
                 currentSessionExported = currentSessionExported,
                 usePersianDigits = usePersianDigits,
+                navTextScale = effectiveNavScale,
+                navFontFamily = effectiveNavFamily.fontFamily,
+                breadcrumbTextScale = effectiveBreadcrumbScale,
+                breadcrumbFontFamily = effectiveBreadcrumbFamily.fontFamily,
                 onScreenSelected = {
                     focusManager.clearFocus(force = true)
                     viewModel.navigateTo(it)

@@ -79,8 +79,14 @@ import com.example.domain.provider.ModelScanner
 import com.example.domain.provider.ProviderModelRanking
 import com.example.domain.provider.QuotaCountdownFormatter
 import com.example.ui.components.AppScreen
+import com.example.ui.theme.AppearanceDefaults
+import com.example.ui.theme.AppearancePreferences
 import com.example.ui.theme.AppFontFamilyPreset
+import com.example.ui.theme.AppTextColorPreset
 import com.example.ui.theme.AppThemePreset
+import com.example.ui.theme.fontFamilyIsCustomized
+import com.example.ui.theme.scaleIsCustomized
+import com.example.ui.theme.textColorIsCustomized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -620,9 +626,23 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Appearance Customization
-    val currentThemePreset = MutableStateFlow(AppThemePreset.OBSIDIAN)
-    val fontScale = MutableStateFlow(1.0f)
-    val fontFamilyPreset = MutableStateFlow(AppFontFamilyPreset.VAZIRMATN)
+    private val appearancePrefs = AppearancePreferences(prefs)
+    val currentThemePreset = MutableStateFlow(AppearanceDefaults.THEME)
+    val fontScale = MutableStateFlow(AppearanceDefaults.GLOBAL_TEXT_SCALE)
+    val fontFamilyPreset = MutableStateFlow(AppearanceDefaults.FONT_FAMILY)
+    val textColorPreset = MutableStateFlow(AppearanceDefaults.TEXT_COLOR)
+
+    // A global feature only outranks the navigation bar's own saved value once the user has
+    // explicitly picked something other than the default (see AppearanceSettings.effectiveTextScale).
+    val globalTextScaleCustomized = MutableStateFlow(false)
+    val globalFontFamilyCustomized = MutableStateFlow(false)
+    val globalTextColorCustomized = MutableStateFlow(false)
+
+    // Local text settings of the two navigation components, saved independently of the bar's geometry.
+    val navTextScale = MutableStateFlow(AppearanceDefaults.LOCAL_TEXT_SCALE)
+    val navFontFamilyPreset = MutableStateFlow(AppearanceDefaults.FONT_FAMILY)
+    val breadcrumbTextScale = MutableStateFlow(AppearanceDefaults.LOCAL_TEXT_SCALE)
+    val breadcrumbFontFamilyPreset = MutableStateFlow(AppearanceDefaults.FONT_FAMILY)
 
     init {
         // Check saved login state
@@ -644,12 +664,7 @@ class MainViewModel(
         }
 
         // Load appearance preferences
-        val savedThemeId = prefs.getString("theme_preset", AppThemePreset.OBSIDIAN.id) ?: AppThemePreset.OBSIDIAN.id
-        currentThemePreset.value = AppThemePreset.fromId(savedThemeId)
-        val savedFontScale = prefs.getFloat("font_scale", 1.0f)
-        fontScale.value = savedFontScale
-        val savedFontFamilyId = prefs.getString("font_family", AppFontFamilyPreset.VAZIRMATN.id) ?: AppFontFamilyPreset.VAZIRMATN.id
-        fontFamilyPreset.value = AppFontFamilyPreset.fromId(savedFontFamilyId)
+        loadAppearance()
 
         // موتور خواندن کلید را از همین فیلد می‌خواند؛ بدون این خط پس از هر اجرای تازه دوباره خالی می‌ماند.
         val savedReaderKey: String? =
@@ -1017,19 +1032,78 @@ class MainViewModel(
         lockManualSignIn.value = true
     }
 
+    /**
+     * Reads every appearance key back into the exposed state. Called once at start-up and again
+     * after «بازنشانی ظاهر», so the screen and the previews refresh from one code path.
+     */
+    private fun loadAppearance() {
+        val snapshot = appearancePrefs.load()
+        currentThemePreset.value = snapshot.themePreset
+        fontScale.value = snapshot.fontScale
+        fontFamilyPreset.value = snapshot.fontFamilyPreset
+        textColorPreset.value = snapshot.textColorPreset
+        globalTextScaleCustomized.value = snapshot.globalTextScaleCustomized
+        globalFontFamilyCustomized.value = snapshot.globalFontFamilyCustomized
+        globalTextColorCustomized.value = snapshot.globalTextColorCustomized
+        navTextScale.value = snapshot.navTextScale
+        navFontFamilyPreset.value = snapshot.navFontFamilyPreset
+        breadcrumbTextScale.value = snapshot.breadcrumbTextScale
+        breadcrumbFontFamilyPreset.value = snapshot.breadcrumbFontFamilyPreset
+    }
+
     fun setThemePreset(preset: AppThemePreset) {
         currentThemePreset.value = preset
-        prefs.edit().putString("theme_preset", preset.id).apply()
+        appearancePrefs.saveThemePreset(preset)
     }
 
     fun setFontScale(scale: Float) {
-        fontScale.value = scale
-        prefs.edit().putFloat("font_scale", scale).apply()
+        val clamped = AppearanceDefaults.clampGlobalScale(scale)
+        fontScale.value = clamped
+        globalTextScaleCustomized.value = scaleIsCustomized(clamped)
+        appearancePrefs.saveFontScale(clamped)
     }
 
     fun setFontFamilyPreset(preset: AppFontFamilyPreset) {
         fontFamilyPreset.value = preset
-        prefs.edit().putString("font_family", preset.id).apply()
+        globalFontFamilyCustomized.value = fontFamilyIsCustomized(preset)
+        appearancePrefs.saveFontFamilyPreset(preset)
+    }
+
+    fun setTextColorPreset(preset: AppTextColorPreset) {
+        textColorPreset.value = preset
+        globalTextColorCustomized.value = textColorIsCustomized(preset)
+        appearancePrefs.saveTextColorPreset(preset)
+    }
+
+    fun setNavTextScale(scale: Float) {
+        val clamped = AppearanceDefaults.clampLocalScale(scale)
+        navTextScale.value = clamped
+        appearancePrefs.saveNavTextScale(clamped)
+    }
+
+    fun setNavFontFamilyPreset(preset: AppFontFamilyPreset) {
+        navFontFamilyPreset.value = preset
+        appearancePrefs.saveNavFontFamilyPreset(preset)
+    }
+
+    fun setBreadcrumbTextScale(scale: Float) {
+        val clamped = AppearanceDefaults.clampLocalScale(scale)
+        breadcrumbTextScale.value = clamped
+        appearancePrefs.saveBreadcrumbTextScale(clamped)
+    }
+
+    fun setBreadcrumbFontFamilyPreset(preset: AppFontFamilyPreset) {
+        breadcrumbFontFamilyPreset.value = preset
+        appearancePrefs.saveBreadcrumbFontFamilyPreset(preset)
+    }
+
+    /**
+     * «بازنشانی تنظیمات ظاهر»: every appearance key goes back to the Obsidian theme and its
+     * defaults. Account, keys, workflow flags and conversations are untouched.
+     */
+    fun resetAppearanceSettings() {
+        appearancePrefs.resetAppearance()
+        loadAppearance()
     }
 
     /**

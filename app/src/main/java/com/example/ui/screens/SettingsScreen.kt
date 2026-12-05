@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -43,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -76,14 +79,20 @@ import com.example.data.remote.drive.DriveAuth
 import com.example.ui.screens.settings.ModelScanSection
 import com.example.ui.screens.settings.ProviderSettingsSection
 import com.example.ui.screens.settings.QuotaCountdown
+import com.example.ui.theme.AppearanceDefaults
 import com.example.ui.theme.AppFontFamilyPreset
+import com.example.ui.theme.AppTextColorPreset
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.Cyan40
 import com.example.ui.theme.Indigo40
+import com.example.ui.theme.appBaseTextColor
+import com.example.ui.theme.effectiveFontFamily
+import com.example.ui.theme.effectiveTextScale
 import com.example.ui.viewmodel.MainViewModel
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -95,10 +104,26 @@ fun SettingsScreen(
     val currentThemePreset by viewModel.currentThemePreset.collectAsState()
     val fontScale by viewModel.fontScale.collectAsState()
     val fontFamilyPreset by viewModel.fontFamilyPreset.collectAsState()
+    val textColorPreset by viewModel.textColorPreset.collectAsState()
+    val globalTextScaleCustomized by viewModel.globalTextScaleCustomized.collectAsState()
+    val globalFontFamilyCustomized by viewModel.globalFontFamilyCustomized.collectAsState()
+    val navTextScale by viewModel.navTextScale.collectAsState()
+    val navFontFamilyPreset by viewModel.navFontFamilyPreset.collectAsState()
+    val breadcrumbTextScale by viewModel.breadcrumbTextScale.collectAsState()
+    val breadcrumbFontFamilyPreset by viewModel.breadcrumbFontFamilyPreset.collectAsState()
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
     val providerState by viewModel.providerState.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showResetAppearanceDialog by remember { mutableStateOf(false) }
+
+    // What the navigation components really draw right now: a global feature the user customised
+    // wins over the component's own saved value; an untouched global default lets it through.
+    val effectiveNavScale = effectiveTextScale(fontScale, globalTextScaleCustomized, navTextScale)
+    val effectiveNavFamily = effectiveFontFamily(fontFamilyPreset, globalFontFamilyCustomized, navFontFamilyPreset)
+    val effectiveBreadcrumbScale = effectiveTextScale(fontScale, globalTextScaleCustomized, breadcrumbTextScale)
+    val effectiveBreadcrumbFamily =
+        effectiveFontFamily(fontFamilyPreset, globalFontFamilyCustomized, breadcrumbFontFamilyPreset)
 
     // The lock switch only makes sense when this phone already has a pattern, PIN or password.
     val securityContext = LocalContext.current
@@ -219,6 +244,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { showDisconnectDialog = true },
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("disconnect_btn"),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                         ) {
@@ -229,7 +255,13 @@ fun SettingsScreen(
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            AdaptiveLabel("قطع اتصال گوگل", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            Text(
+                                text = "قطع اتصال",
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -424,7 +456,10 @@ fun SettingsScreen(
                         val isSelected = kotlin.math.abs(fontScale - scale) < 0.05f
                         OutlinedButton(
                             onClick = { viewModel.setFontScale(scale) },
-                            modifier = Modifier.weight(1f).height(38.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .testTag("global_scale_${(scale * 100).roundToInt()}"),
                             shape = RoundedCornerShape(8.dp),
                             colors = if (isSelected) ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
@@ -451,7 +486,10 @@ fun SettingsScreen(
                         val isSelected = fontFamilyPreset == fontPreset
                         OutlinedButton(
                             onClick = { viewModel.setFontFamilyPreset(fontPreset) },
-                            modifier = Modifier.weight(1f).height(38.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .testTag("global_family_${fontPreset.id}"),
                             shape = RoundedCornerShape(8.dp),
                             colors = if (isSelected) ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
@@ -467,21 +505,161 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Live Preview Box
+                // Live Preview Box — follows the current theme surface and the chosen base colour,
+                // so what the user reads here is what the pages will draw.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF0F172A))
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(10.dp)
                 ) {
                     Text(
                         text = "پیش‌نمایش: متن مکالمات هوش مصنوعی با این فونت و مقیاس اندازه نمایش داده می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
+                        color = appBaseTextColor(),
+                        modifier = Modifier.testTag("appearance_preview")
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 🎨 Base text colour palette (closed list, readable on both dark and light themes)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("رنگ پایهٔ متن‌های رابط و گفتگو", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "فقط رنگ متن عادی را تغییر می‌دهد؛ رنگ خطا، هشدار، موفقیت، پیوند، انتخاب و متن کد دست‌نخورده می‌مانند.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextColorPreset.values().toList().chunked(4).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val isSelected = textColorPreset == preset
+                                OutlinedButton(
+                                    onClick = { viewModel.setTextColorPreset(preset) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .testTag("text_color_${preset.id}"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = if (isSelected) ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                        contentColor = MaterialTheme.colorScheme.primary
+                                    ) else ButtonDefaults.outlinedButtonColors(),
+                                    border = BorderStroke(
+                                        if (isSelected) 1.5.dp else 1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF334155)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(preset.swatch(currentThemePreset.isDark))
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    AdaptiveLabel(
+                                        text = preset.titleFa,
+                                        fontSize = 9.5.sp,
+                                        itemCount = rowPresets.size,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                            // Keep the last row's chips the same width as the full rows above.
+                            repeat(4 - rowPresets.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 🧭 Local text settings of the two navigation components
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Navigation, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("متن نوار ناوبری و مسیرنما", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "اندازهٔ هندسی نوار و آیکون‌ها مستقل است؛ این تنظیم‌ها فقط نوشته‌ها را تغییر می‌دهند.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LocalTextSettingsSection(
+                    title = "نوار ناوبری پایین",
+                    scale = navTextScale,
+                    family = navFontFamilyPreset,
+                    effectiveScale = effectiveNavScale,
+                    effectiveFamily = effectiveNavFamily,
+                    scaleTagPrefix = "nav_local_scale",
+                    familyTagPrefix = "nav_local_family",
+                    effectiveTag = "nav_effective_summary",
+                    onScaleSelected = { viewModel.setNavTextScale(it) },
+                    onFamilySelected = { viewModel.setNavFontFamilyPreset(it) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LocalTextSettingsSection(
+                    title = "مسیرنما (Breadcrumb)",
+                    scale = breadcrumbTextScale,
+                    family = breadcrumbFontFamilyPreset,
+                    effectiveScale = effectiveBreadcrumbScale,
+                    effectiveFamily = effectiveBreadcrumbFamily,
+                    scaleTagPrefix = "breadcrumb_local_scale",
+                    familyTagPrefix = "breadcrumb_local_family",
+                    effectiveTag = "breadcrumb_effective_summary",
+                    onScaleSelected = { viewModel.setBreadcrumbTextScale(it) },
+                    onFamilySelected = { viewModel.setBreadcrumbFontFamilyPreset(it) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // ♻️ Reset every appearance setting back to the Obsidian defaults
+        OutlinedButton(
+            onClick = { showResetAppearanceDialog = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .testTag("reset_appearance_btn"),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+        ) {
+            AdaptiveLabel("بازنشانی تنظیمات ظاهر", fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -830,7 +1008,167 @@ fun SettingsScreen(
             }
         )
     }
+
+    // Appearance Reset Confirmation Dialog
+    if (showResetAppearanceDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetAppearanceDialog = false },
+            title = { Text("بازنشانی تنظیمات ظاهر", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "همهٔ تنظیم‌های ظاهر — تم، اندازه و قلم متن عمومی، رنگ پایهٔ متن و تنظیم‌های محلی نوار ناوبری و مسیرنما — حذف می‌شوند و به پیش‌فرض بازمی‌گردند. تم به «آبسیدین نئون» برمی‌گردد."
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "حساب کاربری، کلیدهای API، مکالمه‌ها و اسناد صادرشده دست‌نخورده می‌مانند.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(AppThemePreset.OBSIDIAN.previewPrimary))
+                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(AppThemePreset.OBSIDIAN.previewSecondary))
+                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(AppThemePreset.OBSIDIAN.previewBg))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${AppThemePreset.OBSIDIAN.titleFa} • ${persianPercent(AppearanceDefaults.GLOBAL_TEXT_SCALE)} • ${AppearanceDefaults.FONT_FAMILY.titleFa}",
+                            style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.secondary)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetAppearanceDialog = false
+                        viewModel.resetAppearanceSettings()
+                    },
+                    modifier = Modifier.testTag("reset_appearance_confirm"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    AdaptiveLabel("بازنشانی", itemCount = 2)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showResetAppearanceDialog = false }) {
+                    AdaptiveLabel("انصراف", itemCount = 2)
+                }
+            }
+        )
+    }
 }
+
+/**
+ * One component's local text settings: scale chips, family chips and the value that is actually
+ * being drawn. The note above the controls states the precedence rule in the user's own words.
+ */
+@Composable
+private fun LocalTextSettingsSection(
+    title: String,
+    scale: Float,
+    family: AppFontFamilyPreset,
+    effectiveScale: Float,
+    effectiveFamily: AppFontFamilyPreset,
+    scaleTagPrefix: String,
+    familyTagPrefix: String,
+    effectiveTag: String,
+    onScaleSelected: (Float) -> Unit,
+    onFamilySelected: (AppFontFamilyPreset) -> Unit
+) {
+    Text(title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "اگر اندازه یا قلم را در بخش عمومی بالا تغییر دهید، همان مقدار عمومی بر این تنظیم محلی مقدم می‌شود.",
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Text("اندازهٔ متن:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LOCAL_TEXT_SCALES.forEach { option ->
+            val isSelected = kotlin.math.abs(scale - option) < 0.01f
+            OutlinedButton(
+                onClick = { onScaleSelected(option) },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .testTag("${scaleTagPrefix}_${(option * 100).roundToInt()}"),
+                shape = RoundedCornerShape(8.dp),
+                colors = if (isSelected) ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    contentColor = MaterialTheme.colorScheme.primary
+                ) else ButtonDefaults.outlinedButtonColors(),
+                border = BorderStroke(
+                    if (isSelected) 1.5.dp else 1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF334155)
+                ),
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                AdaptiveLabel(
+                    text = persianPercent(option),
+                    fontSize = 10.sp,
+                    itemCount = LOCAL_TEXT_SCALES.size,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Text("نوع قلم:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppFontFamilyPreset.values().forEach { preset ->
+            val isSelected = family == preset
+            OutlinedButton(
+                onClick = { onFamilySelected(preset) },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .testTag("${familyTagPrefix}_${preset.id}"),
+                shape = RoundedCornerShape(8.dp),
+                colors = if (isSelected) ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
+                    contentColor = MaterialTheme.colorScheme.secondary
+                ) else ButtonDefaults.outlinedButtonColors(),
+                border = BorderStroke(
+                    if (isSelected) 1.5.dp else 1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.secondary else Color(0xFF334155)
+                ),
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                AdaptiveLabel(
+                    text = preset.titleFa,
+                    fontSize = 9.5.sp,
+                    itemCount = AppFontFamilyPreset.values().size,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = "مقدار فعال: ${persianPercent(effectiveScale)} • ${effectiveFamily.titleFa}",
+        modifier = Modifier.testTag(effectiveTag),
+        style = MaterialTheme.typography.labelSmall.copy(
+            color = MaterialTheme.colorScheme.secondary,
+            fontWeight = FontWeight.SemiBold
+        )
+    )
+}
+
+private val LOCAL_TEXT_SCALES = listOf(0.85f, 1.0f, 1.15f, 1.3f, 1.5f)
+
+/** «۱٪» style percentage, in the Persian digits the rest of the screen uses. */
+private fun persianPercent(scale: Float): String =
+    BidiEngine.toPersianDigits((scale * 100).roundToInt().toString()) + "٪"
 
 /** Which account action belongs on the settings card: a guest is offered a way IN, not out. */
 internal enum class AccountAction { SIGN_IN_WITH_GOOGLE, SIGN_OUT }

@@ -236,7 +236,7 @@ fun LibraryScreen(
                 if (savedSessions.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "هنوز مکالمه‌ای در دیتابیس ذخیره نشده است.\nدر محیط کار روی آیکون 💾 کلیک کنید.",
+                            text = "هنوز مکالمه‌ای در دیتابیس ذخیره نشده است.\nدر محیط کار آیکون 💾 را لمس کنید.",
                             style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                     }

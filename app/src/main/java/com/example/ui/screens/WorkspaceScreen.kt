@@ -342,10 +342,9 @@ fun WorkspaceScreen(
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 AdaptiveLabel(
-                    "گام ۳: پالایش ✨",
+                    "گام ۳: پالایش",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    itemCount = 3
+                    fontSize = 12.sp
                 )
             }
 
@@ -361,10 +360,9 @@ fun WorkspaceScreen(
                 Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 AdaptiveLabel(
-                    "گام ۴: صدور سند 📄",
+                    "گام ۴: صدور",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    itemCount = 3
+                    fontSize = 12.sp
                 )
             }
 

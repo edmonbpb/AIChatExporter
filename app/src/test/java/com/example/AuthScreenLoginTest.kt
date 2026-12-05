@@ -161,7 +161,7 @@ class AuthScreenLoginTest {
 
         // The screen's own copy, asserted verbatim so what the user reads cannot drift unnoticed.
         const val LOGIN_TAB = "ورود به برنامه"
-        const val SIGNUP_TAB = "ساخت حساب کاربری"
+        const val SIGNUP_TAB = "ساخت حساب"
         const val GOOGLE_SIGNUP_LABEL = "ساخت حساب کاربری سریع با حساب گوگل"
         const val DIVIDER = "یا با ایمیل و رمز عبور"
     }

@@ -216,6 +216,8 @@ fun DistillationScreen(
                         )
                         Text(
                             text = "تبدیل و پالایش مکالمه در ۶ قالب استاندارد سازمانی و مستندات حرفه‌ای",
+                            // Sits on the fixed dark banner above, so it keeps a light colour on every
+                            // theme; only the global font and scale reach it, not the base text colour.
                             style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFCBD5E1))
                         )
                     }
