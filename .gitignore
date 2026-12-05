@@ -40,3 +40,25 @@ debug.keystore
 
 # Firebase project config: needed at build time, not for the public record.
 app/google-services.json
+
+# --- local scour/agent scratch: screenshots, dumps, crash logs (2026-12-05) ---
+.superpowers/
+current_screen.png
+export_screen.png
+final_import.png
+final_screen_check.png
+final_settings.png
+final_workspace.png
+hs_err_pid*.log
+import_screen.png
+library_screen.png
+settings_screen.png
+window_dump.xml
+verify_1_start.png
+verify_auth.png
+verify_import.png
+verify_library.png
+verify_settings.png
+verify_signup_tab.png
+verify_workspace.png
+workspace_screen.png
