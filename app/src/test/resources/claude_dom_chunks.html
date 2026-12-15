@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Claude</title>
+</head>
+<body>
+  <div data-test-render-count="1">
+    <div data-testid="user-message">What is 2+2?</div>
+  </div>
+  <div data-test-render-count="2">
+    <p>The answer is 4 &amp; that is final.</p>
+    <script>var junk = "ignore this script text";</script>
+  </div>
+  <div data-test-render-count="3">
+    <div class="nested">
+      <div data-testid="user-message">Thanks</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -514,6 +514,12 @@ object SharedLinkExtractor {
             }
             PlatformPreset.CLAUDE -> {
                 extractClaudeFromHtml(html, cleanUrl)?.takeIf { usable(it) }
+                    ?: extractClaudeFromDomChunks(html)?.takeIf { usable(it) }
+                    ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
+            }
+            PlatformPreset.GEMINI -> {
+                extractGeminiFromDomChunks(html)?.takeIf { usable(it) }
+                    ?: extractGenericNextData(html, platform)?.takeIf { usable(it) }
                     ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
             }
             PlatformPreset.PERPLEXITY -> {
@@ -715,6 +721,36 @@ object SharedLinkExtractor {
             }
         } catch (_: Exception) {}
         return null
+    }
+
+    private fun extractClaudeFromDomChunks(html: String): ChatSession? {
+        return try {
+            val (title, messages) = HtmlChunkExtractor.parseClaudeHtml(html) ?: return null
+            ChatSession(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                platform = PlatformPreset.CLAUDE,
+                modelName = PlatformPreset.CLAUDE.displayName,
+                messages = messages
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractGeminiFromDomChunks(html: String): ChatSession? {
+        return try {
+            val (title, messages) = HtmlChunkExtractor.parseGeminiHtml(html) ?: return null
+            ChatSession(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                platform = PlatformPreset.GEMINI,
+                modelName = PlatformPreset.GEMINI.displayName,
+                messages = messages
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractPerplexityFromHtml(html: String, fallbackUrl: String): ChatSession? {
