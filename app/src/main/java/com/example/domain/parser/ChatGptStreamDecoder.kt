@@ -30,6 +30,11 @@ internal data class SharedConversationPayload(
 internal object ChatGptStreamDecoder {
 
     private val ENQUEUE_CALL = Pattern.compile("streamController\\.enqueue\\(")
+    private val OCTANE_SCRIPT = Pattern.compile(
+        "<script\\b[^>]*\\bid\\s*=\\s*[\"']?octane-conversation-transcript[\"']?[^>]*>([\\s\\S]*?)</script>",
+        Pattern.CASE_INSENSITIVE
+    )
+    private val PAGE_TITLE = Pattern.compile("<title[^>]*>([\\s\\S]*?)</title>", Pattern.CASE_INSENSITIVE)
 
     private const val MAX_DEPTH = 200
     // Measured: a 256 KB payload holds 3321 slots (~77 bytes per slot), so ~120 000 slots is a ~9 MB
@@ -56,6 +61,79 @@ internal object ChatGptStreamDecoder {
         }
         return merge(payloads)
     }
+
+    /**
+     * Octane share pages carry the conversation in a `<script id="octane-conversation-transcript"
+     * type="application/json">` block instead of `streamController.enqueue(...)`. Only the script
+     * body is extracted (never the whole page), and the title comes from the page's first `<title>`.
+     */
+    fun decodeOctaneTranscript(html: String): SharedConversationPayload? {
+        val script = OCTANE_SCRIPT.matcher(html)
+        if (!script.find()) return null
+        val transcriptJson = script.group(1) ?: return null
+        val titleMatcher = PAGE_TITLE.matcher(html)
+        val pageTitle = if (titleMatcher.find()) {
+            htmlUnescape(titleMatcher.group(1).orEmpty()).trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        return decodeOctaneJson(transcriptJson, pageTitle)
+    }
+
+    /** Pure and testable: takes the JSON body of the Octane transcript script. */
+    fun decodeOctaneJson(transcriptJson: String, pageTitle: String?): SharedConversationPayload? {
+        val root = try {
+            JSONObject(transcriptJson)
+        } catch (_: Exception) {
+            return null
+        }
+        val rows = root.optJSONArray("rows") ?: return null
+        val turns = mutableListOf<ExtractedTurn>()
+        var rejectedTurns = 0
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val frame = row.optJSONObject("frame") ?: continue
+            val role = frame.optString("role").lowercase()
+            if (role != "user" && role != "assistant") continue
+            val body = if (role == "user") {
+                frame.optString("text")
+            } else {
+                val source = row.optJSONObject("source")
+                val markdown = source?.optString("markdown").orEmpty()
+                val fallbackMarkdown = source?.optJSONObject("dil")?.optString("fallbackMarkdown").orEmpty()
+                val chosen = markdown.takeIf { it.isNotBlank() } ?: fallbackMarkdown
+                htmlUnescape(chosen)
+            }
+            val content = body.trim()
+            if (content.isBlank()) {
+                // A visible assistant row whose text could not be carried is a real loss, not chrome.
+                if (role == "assistant") rejectedTurns++
+                continue
+            }
+            turns.add(
+                ExtractedTurn(
+                    role = if (role == "assistant") MessageRole.ASSISTANT else MessageRole.USER,
+                    content = content
+                )
+            )
+        }
+        if (turns.isEmpty()) return null
+        return SharedConversationPayload(
+            title = pageTitle?.trim()?.takeIf { it.isNotEmpty() } ?: FALLBACK_TITLE,
+            modelName = FALLBACK_MODEL,
+            turns = turns,
+            modelSlug = null,
+            rejectedTurns = rejectedTurns
+        )
+    }
+
+    private fun htmlUnescape(value: String): String =
+        value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
 
     /**
      * Chunks are merged turn by turn: the same turn rendered twice is carried once, in the order it

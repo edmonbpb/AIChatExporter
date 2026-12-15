@@ -506,6 +506,7 @@ object SharedLinkExtractor {
         return when (platform) {
             PlatformPreset.CHATGPT -> {
                 ChatGptStreamDecoder.decode(html)?.let { sessionFromTurns(it, cleanUrl) }?.takeIf { usable(it) }
+                    ?: ChatGptStreamDecoder.decodeOctaneTranscript(html)?.let { sessionFromTurns(it, cleanUrl) }?.takeIf { usable(it) }
                     ?: extractChatGptFromNextData(html)?.takeIf { usable(it) }
                     ?: extractChatGptFromRsc(html)?.takeIf { usable(it) }
                     ?: extractGenericHtmlContent(html, platform, cleanUrl)?.takeIf { usable(it) }
