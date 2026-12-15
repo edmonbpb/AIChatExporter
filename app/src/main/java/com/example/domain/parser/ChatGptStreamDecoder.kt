@@ -1,11 +1,18 @@
 package com.example.domain.parser
 
+import com.example.data.model.ChatImageAttachment
+import com.example.data.model.ImageAttachmentStatus
 import com.example.data.model.MessageRole
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.regex.Pattern
 
-internal data class ExtractedTurn(val role: MessageRole, val content: String)
+internal data class ExtractedTurn(
+    val role: MessageRole,
+    val content: String,
+    val reasoning: String? = null,
+    val attachments: List<ChatImageAttachment> = emptyList()
+)
 
 /**
  * `modelName` is what the header shows and is never empty (a silent page reads `ChatGPT`, the platform,
@@ -42,6 +49,22 @@ internal object ChatGptStreamDecoder {
     private const val MAX_SLOTS = 120_000
     private const val FALLBACK_TITLE = "گفتگوی ChatGPT"
     private const val FALLBACK_MODEL = "ChatGPT"
+    private val TURBO_TAGS = setOf("D", "U", "B", "R", "Y", "S", "M", "N", "P", "E", "Z")
+    private val NOT_A_TAG = Any()
+    private val WRAPPED_CITATION_RUN = Regex("\uE200[^\uE200]*\uE200")
+    private val BRACKETED_CITATION = Regex("\u3010[^\u3011\\n]{1,40}\u3011")
+
+    /**
+     * Removes ChatGPT citation markers from a turn body: runs wrapped between two U+E200 characters
+     * first, any remaining U+E200 character, and bracketed citation tokens. Internal whitespace and
+     * every other character are left untouched; only the ends are trimmed.
+     */
+    internal fun stripCitationMarkers(text: String): String {
+        var result = WRAPPED_CITATION_RUN.replace(text, "")
+        result = result.replace("\uE200", "")
+        result = BRACKETED_CITATION.replace(result, "")
+        return result.trim()
+    }
 
     /**
      * Whole page in: every enqueue literal is unescaped and decoded, and the payloads are merged.
@@ -198,6 +221,12 @@ internal object ChatGptStreamDecoder {
         return -1
     }
 
+    /**
+     * Shared entry point for one already-unescaped turbo-stream flat JSON array. The WebView capture
+     * and the page parser will both call this, so the flat-array decoder stays the single implementation.
+     */
+    fun decodeTurboStream(flatText: String): SharedConversationPayload? = decodeFlatArray(flatText)
+
     /** Pure and testable: takes the text of one decoded flat array. Only org.json and the models. */
     fun decodeFlatArray(flatJson: String): SharedConversationPayload? {
         // Chunks carrying no conversation (telemetry, `errors`) are never opened at all.
@@ -257,6 +286,8 @@ internal object ChatGptStreamDecoder {
             else -> null
         }
         if (index != null) {
+            // Turbo-stream sentinels `-1` (hole) through `-7` (undefined) are never array indices.
+            if (index in -7..-1) return null
             if (index < 0) return null
             // Past the last slot a number cannot be a reference, it is the value itself — that is how
             // `create_time` reaches the sorting in conversationNodes on the `mapping` path.
@@ -268,6 +299,8 @@ internal object ChatGptStreamDecoder {
         }
 
         if (value is JSONObject) {
+            val tagged = resolveTag(array, value, seen, depth)
+            if (tagged !== NOT_A_TAG) return tagged
             val result = JSONObject()
             val keys = value.keys()
             while (keys.hasNext()) {
@@ -297,6 +330,55 @@ internal object ChatGptStreamDecoder {
         return value
     }
 
+    /**
+     * Turbo-stream tag letters wrap a payload in a single-key object (`{"D": "..."}`, `{"S": [...]}`).
+     * Returns [NOT_A_TAG] when the object is not a tag or its payload is malformed, so the caller can
+     * fall through to the ordinary object handling unchanged.
+     */
+    private fun resolveTag(array: JSONArray, value: JSONObject, seen: MutableSet<Int>, depth: Int): Any? {
+        if (value.length() != 1) return NOT_A_TAG
+        val keys = value.keys()
+        if (!keys.hasNext()) return NOT_A_TAG
+        val tag = keys.next()
+        if (tag !in TURBO_TAGS) return NOT_A_TAG
+        // Symbols, promises, errors and custom plugin tags are metadata, never conversation text.
+        if (tag == "Y" || tag == "P" || tag == "E" || tag == "Z") return null
+        val payload = resolve(array, value.opt(tag), seen, depth + 1)
+        return when (tag) {
+            "D", "U", "B" -> if (payload is String) payload else NOT_A_TAG
+            "R" -> {
+                val arr = payload as? JSONArray
+                val pattern = arr?.opt(0) as? String
+                val flags = arr?.opt(1) as? String
+                if (pattern != null && flags != null) "$pattern/$flags" else NOT_A_TAG
+            }
+            "S" -> payload as? JSONArray ?: NOT_A_TAG
+            "M" -> {
+                val arr = payload as? JSONArray
+                if (arr == null || arr.length() % 2 != 0) {
+                    NOT_A_TAG
+                } else {
+                    val result = JSONObject()
+                    var i = 0
+                    while (i < arr.length()) {
+                        val key = arr.opt(i) as? String
+                        val entry = arr.opt(i + 1)
+                        if (key != null && entry != null && entry !== JSONObject.NULL) {
+                            try {
+                                result.put(key, entry)
+                            } catch (_: Exception) {
+                            }
+                        }
+                        i += 2
+                    }
+                    result
+                }
+            }
+            "N" -> payload as? JSONObject ?: NOT_A_TAG
+            else -> NOT_A_TAG
+        }
+    }
+
     /** `_<n>` keys carry their name in array slot n; plain keys are already names. */
     private fun propertyName(array: JSONArray, key: String, seen: MutableSet<Int>, depth: Int): String? {
         if (key.length < 2 || key[0] != '_') return key.takeIf { it.isNotEmpty() }
@@ -321,7 +403,34 @@ internal object ChatGptStreamDecoder {
             }
         }
         // Route names change between builds, so fall back to the first object that holds a conversation.
+        findMappingRoot(root, 0)?.let { return it }
         return traverse(root) { it.has("linear_conversation") || hasConversationMapping(it) }
+    }
+
+    /**
+     * Depth-limited search for the first object carrying both a `mapping` JSONObject and a non-empty
+     * `current_node` string. Depth counts every object/array level descended.
+     */
+    private fun findMappingRoot(node: Any?, depth: Int, limit: Int = 10): JSONObject? {
+        if (depth > limit) return null
+        if (node is JSONObject) {
+            if (node.opt("mapping") is JSONObject && text(node.opt("current_node")) != null) return node
+            val keys = node.keys()
+            while (keys.hasNext()) {
+                val child = node.opt(keys.next())
+                if (child != null && child !== JSONObject.NULL) {
+                    findMappingRoot(child, depth + 1, limit)?.let { return it }
+                }
+            }
+        } else if (node is JSONArray) {
+            for (i in 0 until node.length()) {
+                val child = node.opt(i)
+                if (child != null && child !== JSONObject.NULL) {
+                    findMappingRoot(child, depth + 1, limit)?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     private fun hasConversationMapping(obj: JSONObject): Boolean {
@@ -365,6 +474,9 @@ internal object ChatGptStreamDecoder {
         }
 
         val mapping = data.opt("mapping") as? JSONObject ?: return nodes
+        val selected = parentChain(mapping, text(data.opt("current_node")))
+        if (selected.isNotEmpty()) return selected
+
         val keys = mapping.keys()
         while (keys.hasNext()) {
             (mapping.opt(keys.next()) as? JSONObject)?.let { nodes.add(it) }
@@ -374,6 +486,28 @@ internal object ChatGptStreamDecoder {
             val message = (node as? JSONObject)?.opt("message") as? JSONObject
             (message?.opt("create_time") as? Number)?.toDouble() ?: Double.MAX_VALUE
         }
+    }
+
+    /**
+     * Walks `parent` pointers from `current_node` back to the root and reverses the result into
+     * root-first order. Stops on a missing node, missing/blank parent, a cycle, or after
+     * `mapping.length()` steps. An unknown or missing `current_node` yields an empty list.
+     */
+    private fun parentChain(mapping: JSONObject, currentNode: String?): List<Any?> {
+        if (currentNode == null) return emptyList()
+        val chain = mutableListOf<Any?>()
+        val visited = hashSetOf<String>()
+        var id: String? = currentNode
+        var steps = 0
+        val maxSteps = mapping.length()
+        while (id != null && steps < maxSteps) {
+            if (!visited.add(id)) break
+            val node = mapping.opt(id) as? JSONObject ?: break
+            chain.add(node)
+            id = text(node.opt("parent"))
+            steps++
+        }
+        return chain.reversed()
     }
 
     /**
@@ -391,6 +525,7 @@ internal object ChatGptStreamDecoder {
     private fun extractTurns(data: JSONObject): Pair<List<ExtractedTurn>, Int> {
         val turns = mutableListOf<ExtractedTurn>()
         var rejectedTurns = 0
+        var pendingReasoning = ""
         for (rawNode in conversationNodes(data)) {
             val node = rawNode as? JSONObject ?: continue
             val message = node.opt("message") as? JSONObject ?: node
@@ -403,11 +538,27 @@ internal object ChatGptStreamDecoder {
 
             val content = message.opt("content") as? JSONObject ?: continue
             val type = text(content.opt("content_type"))
+            // Thoughts are metadata carried as the reasoning of the next assistant turn, never a
+            // turn of their own; the generic content-type guard below would skip them.
+            if (type == "thoughts") {
+                if (role == "assistant") {
+                    val thoughtText = thoughtSummaryOf(content)
+                    if (thoughtText.isNotEmpty()) {
+                        pendingReasoning = if (pendingReasoning.isEmpty()) {
+                            thoughtText
+                        } else {
+                            pendingReasoning + "\n" + thoughtText
+                        }
+                    }
+                }
+                continue
+            }
             // `code` is a visible turn on a share page: a code-interpreter block the reader sees as
             // its own answer. Dropping it lost real content, not metadata.
             if (type != "text" && type != "multimodal_text" && type != "code") continue
 
-            val body = if (type == "code") codeOf(content) else bodyOf(content)
+            val rawBody = if (type == "code") codeOf(content) else bodyOf(content)
+            val body = stripCitationMarkers(rawBody)
             if (body.isEmpty()) {
                 // An empty text message carries nothing to lose, and a page full of them must not
                 // read as a partial import. Only an attachment-only turn is a real loss: there was a
@@ -416,14 +567,82 @@ internal object ChatGptStreamDecoder {
                 continue
             }
 
+            val isAssistant = role == "assistant"
+            val reasoning = if (isAssistant) pendingReasoning.takeIf { it.isNotEmpty() } else null
+            // An emitted assistant turn consumes the buffer; a non-assistant turn lets it drop silently.
+            pendingReasoning = ""
             turns.add(
                 ExtractedTurn(
-                    role = if (role == "assistant") MessageRole.ASSISTANT else MessageRole.USER,
-                    content = body
+                    role = if (isAssistant) MessageRole.ASSISTANT else MessageRole.USER,
+                    content = body,
+                    reasoning = reasoning,
+                    attachments = imageAttachmentsOf(content, message)
                 )
             )
         }
         return Pair(turns, rejectedTurns)
+    }
+
+    /** Non-blank thought summaries joined with newlines; falls back to a plain `summary` string. */
+    private fun thoughtSummaryOf(content: JSONObject): String {
+        val thoughts = content.opt("thoughts") as? JSONArray
+        val pieces = mutableListOf<String>()
+        if (thoughts != null) {
+            for (i in 0 until thoughts.length()) {
+                val item = thoughts.opt(i) as? JSONObject ?: continue
+                text(item.opt("summary"))?.let { pieces.add(it) }
+            }
+        } else {
+            text(content.opt("summary"))?.let { pieces.add(it) }
+        }
+        return pieces.joinToString("\n")
+    }
+
+    /**
+     * Picture pointers carried by one message: `image_asset_pointer` parts first, then `image_group`
+     * entries of `metadata.content_references`. Deduped by pointer in first-seen order.
+     */
+    private fun imageAttachmentsOf(content: JSONObject, message: JSONObject): List<ChatImageAttachment> {
+        val attachments = mutableListOf<ChatImageAttachment>()
+        val seen = hashSetOf<String>()
+
+        fun add(pointer: String?, altText: String) {
+            val clean = pointer?.trim().orEmpty()
+            if (clean.isEmpty() || !seen.add(clean)) return
+            attachments.add(
+                ChatImageAttachment(
+                    remoteUrl = clean,
+                    altText = altText,
+                    status = ImageAttachmentStatus.PENDING
+                )
+            )
+        }
+
+        val parts = content.opt("parts") as? JSONArray
+        if (parts != null) {
+            for (i in 0 until parts.length()) {
+                val part = parts.opt(i) as? JSONObject ?: continue
+                if (text(part.opt("content_type")) != "image_asset_pointer") continue
+                add(text(part.opt("asset_pointer")), text(part.opt("caption")).orEmpty())
+            }
+        }
+
+        val metadata = message.opt("metadata") as? JSONObject
+        val references = metadata?.opt("content_references") as? JSONArray
+        if (references != null) {
+            for (i in 0 until references.length()) {
+                val reference = references.opt(i) as? JSONObject ?: continue
+                if (text(reference.opt("type")) != "image_group") continue
+                val images = reference.opt("images") as? JSONArray ?: continue
+                for (j in 0 until images.length()) {
+                    when (val image = images.opt(j)) {
+                        is String -> add(image, "")
+                        is JSONObject -> add(text(image.opt("asset_pointer")), "")
+                    }
+                }
+            }
+        }
+        return attachments
     }
 
     /**

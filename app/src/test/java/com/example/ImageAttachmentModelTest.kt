@@ -13,6 +13,7 @@ import com.example.data.model.MessageRole
 import com.example.data.model.PlatformPreset
 import com.example.data.model.TextDirection
 import com.example.domain.backup.BackupPayload
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +47,7 @@ class ImageAttachmentModelTest {
         val json = converters.fromImageAttachmentList(sampleAttachments)
         assertEquals(sampleAttachments, converters.toImageAttachmentList(json))
 
-        val second = JSONObject(json).getJSONObject(1)
+        val second = JSONArray(json).getJSONObject(1)
         assertFalse(second.isNull("remoteUrl"))
         assertTrue(second.isNull("localPath"))
     }

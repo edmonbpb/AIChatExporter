@@ -1,5 +1,6 @@
 package com.example.domain.parser
 
+import com.example.data.model.ChatImageAttachment
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
 import com.example.data.model.MessageRole
@@ -572,7 +573,9 @@ object SharedLinkExtractor {
 
     internal fun sessionFromTurns(payload: SharedConversationPayload, url: String): ChatSession? {
         if (payload.turns.isEmpty()) return null
-        val messages = payload.turns.map { createMessage(it.role, it.content, payload.modelSlug) }
+        val messages = payload.turns.map {
+            createMessage(it.role, it.content, payload.modelSlug, it.reasoning, it.attachments)
+        }
         return ChatSession(
             id = UUID.randomUUID().toString(),
             title = payload.title,
@@ -862,7 +865,13 @@ object SharedLinkExtractor {
      * `modelSlug` is the model the share page itself named. It stays `null` for every reader that only
      * knows the platform, so a bubble can never show a model nobody stated.
      */
-    private fun createMessage(role: MessageRole, content: String, modelSlug: String? = null): ChatMessage {
+    private fun createMessage(
+        role: MessageRole,
+        content: String,
+        modelSlug: String? = null,
+        reasoning: String? = null,
+        attachments: List<ChatImageAttachment> = emptyList()
+    ): ChatMessage {
         val (clean, snippets) = BidiEngine.extractCodeBlocks(content)
         return ChatMessage(
             id = UUID.randomUUID().toString(),
@@ -870,7 +879,9 @@ object SharedLinkExtractor {
             content = content,
             direction = BidiEngine.detectDirection(content),
             modelTag = if (role == MessageRole.ASSISTANT) modelSlug else null,
-            codeSnippets = snippets
+            reasoning = reasoning,
+            codeSnippets = snippets,
+            attachments = attachments
         )
     }
 }
