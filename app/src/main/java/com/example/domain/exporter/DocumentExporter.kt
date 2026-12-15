@@ -10,22 +10,28 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.util.Base64
 import com.example.data.model.ChatSession
 import com.example.data.model.ExportFormat
 import com.example.data.model.ExportRecord
+import com.example.data.model.ImageAttachmentStatus
 import com.example.data.model.MessageRole
 import com.example.data.model.TextDirection
 import com.example.domain.bidi.AlignSide
 import com.example.domain.bidi.BidiEngine
 import com.example.domain.bidi.paragraphSide
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 enum class ExportTarget {
@@ -67,16 +73,17 @@ object DocumentExporter {
             val timestamp = exportTimestamp()
             val fileName = exportFileName(session, options, timestamp)
             val targetFile = File(docsDir, fileName)
+            val exportSession = withLocalImages(context, session)
 
             when (options.format) {
-                ExportFormat.DOCX -> OpenXmlGenerator.generateRealDocx(targetFile, session, distillationContent, options)
-                ExportFormat.PDF -> generatePdfDocument(targetFile, session, distillationContent, options)
-                ExportFormat.PPTX -> OpenXmlGenerator.generateRealPptx(targetFile, session, distillationContent, options)
-                ExportFormat.MARKDOWN -> generateMarkdown(targetFile, session, distillationContent, options)
-                ExportFormat.HTML -> generateHtml(targetFile, session, distillationContent, options)
-                ExportFormat.TXT -> generatePlainText(targetFile, session, distillationContent, options)
-                ExportFormat.JSON -> generateJson(targetFile, session, distillationContent, options)
-                ExportFormat.EPUB -> EpubGenerator.write(targetFile, session, distillationContent, options)
+                ExportFormat.DOCX -> OpenXmlGenerator.generateRealDocx(targetFile, exportSession, distillationContent, options)
+                ExportFormat.PDF -> generatePdfDocument(targetFile, exportSession, distillationContent, options)
+                ExportFormat.PPTX -> OpenXmlGenerator.generateRealPptx(targetFile, exportSession, distillationContent, options)
+                ExportFormat.MARKDOWN -> generateMarkdown(targetFile, exportSession, distillationContent, options)
+                ExportFormat.HTML -> generateHtml(targetFile, exportSession, distillationContent, options)
+                ExportFormat.TXT -> generatePlainText(targetFile, exportSession, distillationContent, options)
+                ExportFormat.JSON -> generateJson(targetFile, exportSession, distillationContent, options)
+                ExportFormat.EPUB -> EpubGenerator.write(targetFile, exportSession, distillationContent, options)
             }
 
             val fileSize = formatFileSize(targetFile.length())
@@ -103,6 +110,82 @@ object DocumentExporter {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private const val MAX_EXPORT_IMAGE_BYTES = 10 * 1024 * 1024
+    private const val MAX_HTML_IMAGE_BYTES = 5 * 1024 * 1024
+
+    private val imageHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    /**
+     * Downloads attachments into the app's attachments directory so HTML and EPUB can embed them.
+     * Any failure inside leaves the original session untouched.
+     */
+    private fun withLocalImages(context: Context, session: ChatSession): ChatSession {
+        if (session.messages.none { it.attachments.isNotEmpty() }) return session
+        return runCatching {
+            val store = AttachmentImageStore(File(context.filesDir, "attachments"))
+            store.update(session, ::fetchImage)
+        }.getOrElse { session }
+    }
+
+    private fun fetchImage(url: String): FetchedImage? = try {
+        val request = Request.Builder().url(url).get().build()
+        imageHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body ?: return@use null
+            val limit = MAX_EXPORT_IMAGE_BYTES + 1
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            body.byteStream().use { stream ->
+                while (total < limit) {
+                    val read = stream.read(chunk, 0, minOf(chunk.size, limit - total))
+                    if (read < 0) break
+                    out.write(chunk, 0, read)
+                    total += read
+                }
+            }
+            FetchedImage(out.toByteArray(), response.header("Content-Type"))
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Android's Base64 is the platform encoder on a device. Plain JVM unit tests replace android.jar
+     * with stubs that throw, so fall back to java.util.Base64 there; both produce the same text.
+     */
+    private fun encodeBase64(bytes: ByteArray): String = try {
+        Base64.encodeToString(bytes, Base64.NO_WRAP)
+    } catch (_: Throwable) {
+        java.util.Base64.getEncoder().encodeToString(bytes)
+    }
+
+    private fun embeddedImageFigure(path: String, altText: String): String? {
+        val file = File(path)
+        if (!file.isFile) return null
+        val length = file.length()
+        if (length <= 0L || length > MAX_HTML_IMAGE_BYTES) return null
+        val mime = when (file.extension.lowercase(Locale.US)) {
+            "png" -> "png"
+            "jpg", "jpeg" -> "jpeg"
+            "gif" -> "gif"
+            "webp" -> "webp"
+            else -> return null
+        }
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        if (bytes.isEmpty() || bytes.size > MAX_HTML_IMAGE_BYTES) return null
+        val encoded = encodeBase64(bytes)
+        return "<figure class=\"image\"><img src=\"data:image/$mime;base64,$encoded\" " +
+            "alt=\"${escapeHtml(altText)}\" dir=\"auto\"></figure>"
     }
 
     /** The one timestamp pattern an export file name is stamped with. */
@@ -599,6 +682,12 @@ object DocumentExporter {
                         appendLine("<pre><code>${escapeHtml(snippet.code)}</code></pre>")
                         appendLine("</figure>")
                     }
+                }
+                for (attachment in msg.attachments) {
+                    if (attachment.status != ImageAttachmentStatus.DOWNLOADED) continue
+                    val imagePath = attachment.localPath ?: continue
+                    val figure = embeddedImageFigure(imagePath, attachment.altText)
+                    if (figure != null) appendLine(figure)
                 }
                 appendLine("</article>")
             }

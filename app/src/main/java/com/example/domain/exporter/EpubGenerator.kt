@@ -2,6 +2,7 @@ package com.example.domain.exporter
 
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
+import com.example.data.model.ImageAttachmentStatus
 import com.example.data.model.MessageRole
 import com.example.domain.bidi.AlignSide
 import com.example.domain.bidi.BidiEngine
@@ -26,6 +27,16 @@ internal object EpubGenerator {
 
     private const val MIMETYPE_CONTENT = "application/epub+zip"
     private const val XHTML_MEDIA_TYPE = "application/xhtml+xml"
+    private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+    private data class EmbeddedImage(
+        val turn: Int,
+        val id: String,
+        val href: String,
+        val mediaType: String,
+        val bytes: ByteArray,
+        val altText: String
+    )
 
     fun write(
         file: File,
@@ -40,11 +51,12 @@ internal object EpubGenerator {
             if (options.convertToPersianDigits) BidiEngine.toPersianDigits(value) else value
         }
         val num: (Int) -> String = { value -> shown(value.toString()) }
+        val images = collectImages(session)
 
         ZipOutputStream(FileOutputStream(file)).use { zip ->
             writeMimetype(zip)
             writeEntry(zip, "META-INF/container.xml", containerXml())
-            writeEntry(zip, "OEBPS/content.opf", contentOpf(bookId, title, modified, session))
+            writeEntry(zip, "OEBPS/content.opf", contentOpf(bookId, title, modified, session, images))
             writeEntry(zip, "OEBPS/nav.xhtml", navXhtml(title, session, num))
             writeEntry(zip, "OEBPS/style.css", STYLE_CSS)
             writeEntry(
@@ -54,12 +66,63 @@ internal object EpubGenerator {
             )
             session.messages.forEachIndexed { index, message ->
                 val turn = index + 1
-                writeEntry(zip, "OEBPS/${turnId(turn)}.xhtml", turnXhtml(turn, message, options, num))
+                val turnImages = images.filter { it.turn == turn }
+                writeEntry(zip, "OEBPS/${turnId(turn)}.xhtml", turnXhtml(turn, message, options, num, turnImages))
+            }
+            images.forEach { image ->
+                writeBinaryEntry(zip, "OEBPS/${image.href}", image.bytes)
             }
         }
     }
 
+    private fun collectImages(session: ChatSession): List<EmbeddedImage> {
+        val images = mutableListOf<EmbeddedImage>()
+        var counter = 0
+        session.messages.forEachIndexed { index, message ->
+            for (attachment in message.attachments) {
+                if (attachment.status != ImageAttachmentStatus.DOWNLOADED) continue
+                val localPath = attachment.localPath ?: continue
+                val source = File(localPath)
+                if (!source.isFile) continue
+                val length = source.length()
+                if (length <= 0L || length > MAX_IMAGE_BYTES) continue
+                val extension = source.extension.lowercase(Locale.US)
+                val mediaType = when (extension) {
+                    "png" -> "image/png"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "gif" -> "image/gif"
+                    "webp" -> "image/webp"
+                    else -> continue
+                }
+                val bytes = runCatching { source.readBytes() }.getOrNull() ?: continue
+                if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) continue
+                counter += 1
+                val id = "img" + String.format(Locale.US, "%03d", counter)
+                images.add(
+                    EmbeddedImage(
+                        turn = index + 1,
+                        id = id,
+                        href = "images/$id.$extension",
+                        mediaType = mediaType,
+                        bytes = bytes,
+                        altText = attachment.altText
+                    )
+                )
+            }
+        }
+        return images
+    }
+
     private fun turnId(turn: Int): String = "turn" + String.format(Locale.US, "%03d", turn)
+
+    private fun writeBinaryEntry(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        zip.putNextEntry(ZipEntry(name))
+        try {
+            zip.write(bytes)
+        } finally {
+            zip.closeEntry()
+        }
+    }
 
     private fun writeMimetype(zip: ZipOutputStream) {
         val bytes = MIMETYPE_CONTENT.toByteArray(Charsets.US_ASCII)
@@ -100,7 +163,8 @@ internal object EpubGenerator {
         bookId: String,
         title: String,
         modified: String,
-        session: ChatSession
+        session: ChatSession,
+        images: List<EmbeddedImage>
     ): String = buildString {
         appendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>")
         appendLine("<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"book-id\" xml:lang=\"fa\">")
@@ -118,6 +182,9 @@ internal object EpubGenerator {
         session.messages.indices.forEach { index ->
             val id = turnId(index + 1)
             appendLine("    <item id=\"$id\" href=\"$id.xhtml\" media-type=\"$XHTML_MEDIA_TYPE\"/>")
+        }
+        images.forEach { image ->
+            appendLine("    <item id=\"${image.id}\" href=\"${image.href}\" media-type=\"${image.mediaType}\"/>")
         }
         appendLine("  </manifest>")
         appendLine("  <spine>")
@@ -201,7 +268,8 @@ internal object EpubGenerator {
         turn: Int,
         message: ChatMessage,
         options: ExportOptions,
-        num: (Int) -> String
+        num: (Int) -> String,
+        images: List<EmbeddedImage>
     ): String {
         val isUser = message.role == MessageRole.USER
         val roleClass = if (isUser) "user" else "assistant"
@@ -223,6 +291,9 @@ internal object EpubGenerator {
                     val language = sanitizeLanguage(snippet.language)
                     appendLine("  <pre class=\"code\"><code class=\"language-${escapeXml(language)}\">${escapeXml(snippet.code)}</code></pre>")
                 }
+            }
+            images.forEach { image ->
+                appendLine("  <figure class=\"image\"><img src=\"${image.href}\" alt=\"${escapeXml(image.altText)}\"/></figure>")
             }
             appendLine("</section>")
         }
@@ -298,5 +369,6 @@ pre, .code {
   padding: 0;
 }
 p { margin: 0 0 0.6em 0; }
+.image img { max-width: 100%; height: auto; }
 """
 }
