@@ -3,6 +3,7 @@ package com.example.domain.parser
 import com.example.data.model.ChatImageAttachment
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
+import com.example.data.model.ImageAttachmentStatus
 import com.example.data.model.MessageRole
 import com.example.data.model.PlatformPreset
 import com.example.domain.bidi.BidiEngine
@@ -135,7 +136,7 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(session)
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
@@ -153,7 +154,7 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(session)
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
@@ -170,7 +171,7 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(session)
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
@@ -206,7 +207,7 @@ object SharedLinkExtractor {
                     }
                     val session = parsed?.takeIf { usable(it) }
                     if (session != null) {
-                        return@withContext Result.success(session)
+                        return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
                     }
                 }
             }
@@ -256,6 +257,97 @@ object SharedLinkExtractor {
             Exception(headline + remedy + report)
         )
     }
+
+    private fun safeResolveSessionImages(
+        session: ChatSession,
+        platform: PlatformPreset,
+        cleanUrl: String
+    ): ChatSession = runCatching {
+        resolveSessionImages(session, platform, cleanUrl)
+    }.getOrDefault(session)
+
+    private fun resolveSessionImages(
+        session: ChatSession,
+        platform: PlatformPreset,
+        cleanUrl: String
+    ): ChatSession {
+        val hasPendingNonDirect = session.messages.any { message ->
+            message.attachments.any { attachment ->
+                attachment.status == ImageAttachmentStatus.PENDING &&
+                    ImageAssetResolver.directUrl(attachment.remoteUrl) == null
+            }
+        }
+        if (!hasPendingNonDirect) return session
+
+        val resolvedByRemoteUrl = HashMap<String, String?>()
+        val messages = session.messages.map { message ->
+            if (message.attachments.isEmpty()) {
+                message
+            } else {
+                val attachments = message.attachments.map { attachment ->
+                    if (attachment.status != ImageAttachmentStatus.PENDING ||
+                        ImageAssetResolver.directUrl(attachment.remoteUrl) != null
+                    ) {
+                        attachment
+                    } else {
+                        val key = attachment.remoteUrl
+                        val resolved = if (key == null) {
+                            null
+                        } else if (resolvedByRemoteUrl.containsKey(key)) {
+                            resolvedByRemoteUrl[key]
+                        } else {
+                            val value = ImageAssetResolver.resolveDownloadUrl(
+                                platform = platform,
+                                remoteUrl = key,
+                                shareUrl = cleanUrl
+                            ) { endpoint -> getText(endpoint) }
+                            resolvedByRemoteUrl[key] = value
+                            value
+                        }
+                        if (resolved != null) {
+                            attachment.copy(remoteUrl = resolved)
+                        } else {
+                            attachment.copy(status = ImageAttachmentStatus.FAILED)
+                        }
+                    }
+                }
+                message.copy(attachments = attachments)
+            }
+        }
+        return session.copy(messages = messages)
+    }
+
+    private fun getText(url: String): String? {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    null
+                } else {
+                    val body = response.body ?: return@use null
+                    val reader = body.charStream()
+                    val builder = StringBuilder()
+                    val buffer = CharArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = reader.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_RESOLVE_RESPONSE_CHARS) return@use null
+                        builder.append(buffer, 0, read)
+                    }
+                    builder.toString()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Upper bound on the ChatGPT resolve JSON body read by [getText]. */
+    private const val MAX_RESOLVE_RESPONSE_CHARS = 100_000
 
     /** Persian digits for a number, so a diagnostic line reads the way the rest of the UI does. */
     private fun persian(value: Int): String = BidiEngine.toPersianDigits(value.toString())
