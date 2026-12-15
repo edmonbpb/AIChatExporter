@@ -1,5 +1,7 @@
 package com.example.data.model
 
+enum class PlatformSupportStatus(val label: String) { TESTED("آزموده‌شده"), EXPERIMENTAL("آزمایشی"), UNKNOWN("ناشناخته") }
+
 /**
  * A platform is a KNOWN SOURCE, never a model. The model column this enum used to carry was deleted on
  * purpose: the app answered «GPT-4o» for a ChatGPT share page whose stated slug was `auto`, i.e. a page
@@ -10,16 +12,17 @@ enum class PlatformPreset(
     val id: String,
     val displayName: String,
     val iconEmoji: String,
-    val brandColorHex: Long
+    val brandColorHex: Long,
+    val supportStatus: PlatformSupportStatus
 ) {
-    CHATGPT("chatgpt", "ChatGPT", "🟢", 0xFF10A37F),
-    CLAUDE("claude", "Claude", "🟠", 0xFFD97706),
-    GEMINI("gemini", "Google Gemini", "🔵", 0xFF2563EB),
-    DEEPSEEK("deepseek", "DeepSeek", "🟣", 0xFF7C3AED),
-    PERPLEXITY("perplexity", "Perplexity AI", "🌐", 0xFF0D9488),
-    GROK("grok", "Grok", "⚫", 0xFF111827),
-    OLLAMA("ollama", "Ollama / Local", "🦙", 0xFF475569),
-    CUSTOM("custom", "سفارشی / عمومی", "⚡", 0xFF6366F1);
+    CHATGPT("chatgpt", "ChatGPT", "🟢", 0xFF10A37F, PlatformSupportStatus.TESTED),
+    CLAUDE("claude", "Claude", "🟠", 0xFFD97706, PlatformSupportStatus.TESTED),
+    GEMINI("gemini", "Google Gemini", "🔵", 0xFF2563EB, PlatformSupportStatus.EXPERIMENTAL),
+    DEEPSEEK("deepseek", "DeepSeek", "🟣", 0xFF7C3AED, PlatformSupportStatus.EXPERIMENTAL),
+    PERPLEXITY("perplexity", "Perplexity AI", "🌐", 0xFF0D9488, PlatformSupportStatus.EXPERIMENTAL),
+    GROK("grok", "Grok", "⚫", 0xFF111827, PlatformSupportStatus.EXPERIMENTAL),
+    OLLAMA("ollama", "Ollama / Local", "🦙", 0xFF475569, PlatformSupportStatus.UNKNOWN),
+    CUSTOM("custom", "سفارشی / عمومی", "⚡", 0xFF6366F1, PlatformSupportStatus.UNKNOWN);
 
     companion object {
         fun fromString(name: String?): PlatformPreset {

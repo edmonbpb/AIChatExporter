@@ -364,7 +364,7 @@ fun ImportScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "پلتفرم شناسایی‌شده: ${detectedPlatform.displayName} ${detectedPlatform.iconEmoji}",
+                                    text = "پلتفرم شناسایی‌شده: ${detectedPlatform.displayName} ${detectedPlatform.iconEmoji} (${detectedPlatform.supportStatus.label})",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = Color(0xFF10B981),
                                         fontWeight = FontWeight.Bold

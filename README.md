@@ -12,12 +12,14 @@ exports it as Word, PDF, PowerPoint, HTML, Markdown, plain text, or JSON.
 
 ## What it reads
 
-- ChatGPT share links (`chatgpt.com`, `chat.openai.com`)
-- Claude share links (`claude.ai`)
-- Gemini share links (`gemini.google.com`)
+- Tested: ChatGPT share links (`chatgpt.com`, `chat.openai.com`) and Claude share links (`claude.ai`)
+- Experimental: Gemini (`gemini.google.com`, `aistudio.google.com`), DeepSeek (`deepseek.com`),
+  Perplexity (`perplexity.ai`), and Grok (`grok.com`, `x.ai`)
 
-The app fetches the shared page directly and needs no account. An optional
-reader key can help when a site refuses direct requests.
+"Tested" means the platform has its own share-page reader and a test fixture in this repository.
+"Experimental" means the platform is detected and read through the general page parser; complex
+pages may come back incomplete. The app fetches the shared page directly and needs no account. An
+optional reader key can help when a site refuses direct requests.
 
 ## Features
 
