@@ -19,7 +19,7 @@ internal object BackupFormat {
     const val PREFIX = "aichatexporter-backup-"
     const val EXTENSION = ".json"
     const val FOLDER_NAME = "AIChatExporter"
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val FILE_STAMP = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
     private val DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)

@@ -1460,7 +1460,8 @@ class MainViewModel(
                     direction = msg.direction.name,
                     reasoning = msg.reasoning,
                     codeSnippetsJson = converters.fromCodeSnippetList(msg.codeSnippets),
-                    orderIndex = index
+                    orderIndex = index,
+                    attachmentsJson = converters.fromImageAttachmentList(msg.attachments)
                 )
             }
 
@@ -1521,7 +1522,8 @@ class MainViewModel(
                     modelTag = scrubInventedModel(platform, msg.modelTag),
                     direction = TextDirection.valueOf(msg.direction),
                     reasoning = msg.reasoning,
-                    codeSnippets = converters.toCodeSnippetList(msg.codeSnippetsJson)
+                    codeSnippets = converters.toCodeSnippetList(msg.codeSnippetsJson),
+                    attachments = converters.toImageAttachmentList(msg.attachmentsJson)
                 )
             }
 

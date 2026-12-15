@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -40,7 +41,8 @@ data class ChatMessageEntity(
     val direction: String,
     val reasoning: String?,
     val codeSnippetsJson: String,
-    val orderIndex: Int
+    val orderIndex: Int,
+    @ColumnInfo(defaultValue = "'[]'") val attachmentsJson: String = "[]"
 )
 
 @Entity(

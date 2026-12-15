@@ -70,6 +70,7 @@ internal fun draftToJson(session: ChatSession): JSONObject {
                 put("direction", msg.direction.name)
                 put("reasoning", msg.reasoning ?: JSONObject.NULL)
                 put("codeSnippets", JSONArray(draftConverters.fromCodeSnippetList(msg.codeSnippets)))
+                put("attachments", JSONArray(draftConverters.fromImageAttachmentList(msg.attachments)))
             }
         )
     }
@@ -112,7 +113,8 @@ internal fun draftFromJson(obj: JSONObject): ChatSession? {
                     modelTag = scrubInventedModel(platform, msg.optStringOrNull("modelTag")),
                     direction = TextDirection.valueOf(msg.getString("direction")),
                     reasoning = msg.optStringOrNull("reasoning"),
-                    codeSnippets = draftConverters.toCodeSnippetList(msg.optJSONArray("codeSnippets")?.toString())
+                    codeSnippets = draftConverters.toCodeSnippetList(msg.optJSONArray("codeSnippets")?.toString()),
+                    attachments = draftConverters.toImageAttachmentList(msg.optJSONArray("attachments")?.toString())
                 )
             )
         }

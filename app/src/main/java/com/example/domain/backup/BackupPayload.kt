@@ -81,7 +81,7 @@ private fun ChatMessageEntity.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("sessionId", sessionId); put("role", role); put("content", content)
     put("timestamp", timestamp); put("modelTag", modelTag ?: JSONObject.NULL); put("direction", direction)
     put("reasoning", reasoning ?: JSONObject.NULL); put("codeSnippetsJson", codeSnippetsJson)
-    put("orderIndex", orderIndex)
+    put("orderIndex", orderIndex); put("attachmentsJson", attachmentsJson)
 }
 
 private fun JSONObject.toMessage(): ChatMessageEntity? = runCatching {
@@ -91,7 +91,8 @@ private fun JSONObject.toMessage(): ChatMessageEntity? = runCatching {
         modelTag = if (isNull("modelTag")) null else optString("modelTag"),
         direction = optString("direction", "MIXED"),
         reasoning = if (isNull("reasoning")) null else optString("reasoning"),
-        codeSnippetsJson = optString("codeSnippetsJson", "[]"), orderIndex = optInt("orderIndex", 0)
+        codeSnippetsJson = optString("codeSnippetsJson", "[]"), orderIndex = optInt("orderIndex", 0),
+        attachmentsJson = optString("attachmentsJson", "[]")
     )
 }.getOrNull()
 
