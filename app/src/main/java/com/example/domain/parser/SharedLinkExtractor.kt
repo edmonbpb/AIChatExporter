@@ -7,6 +7,7 @@ import com.example.data.model.ImageAttachmentStatus
 import com.example.data.model.MessageRole
 import com.example.data.model.PlatformPreset
 import com.example.domain.bidi.BidiEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -107,7 +108,8 @@ object SharedLinkExtractor {
     suspend fun extractFromUrl(
         url: String,
         onProgress: ((String) -> Unit)? = null,
-        aiStructurer: (suspend (String) -> String?)? = null
+        aiStructurer: (suspend (String) -> String?)? = null,
+        webCapture: (suspend (String) -> String?)? = null
     ): Result<ChatSession> = withContext(Dispatchers.IO) {
         val cleanUrl = extractUrl(url) ?: return@withContext Result.failure(
             IllegalArgumentException("آدرس لینک معتبر نیست. لطفاً یک آدرس وب صحیح وارد کنید.")
@@ -175,10 +177,33 @@ object SharedLinkExtractor {
             }
         }
 
+        // Tier 4: In-app WebView capture for pages whose transcript is built in the browser.
+        var capturedDom: String? = null
+        if (webCapture != null) {
+            onProgress?.invoke("اجرای صفحه در نمای داخلی برنامه برای خواندن گفتگو...")
+            val captureMessage = try {
+                webCapture(cleanUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            capturedDom = WebViewCapture.parseMessage(captureMessage)?.dom
+            val capturedSession = acceptCapturedPage(captureMessage, platform, cleanUrl)
+            if (capturedSession != null) {
+                onProgress?.invoke("تکمیل و نهایی‌سازی...")
+                return@withContext Result.success(safeResolveSessionImages(capturedSession, platform, cleanUrl))
+            }
+            if (captureMessage != null) {
+                diagnostics.add("${layer(4)}: نمایش داخلی صفحه هیچ گفتگویی برنگرداند.")
+            }
+        }
+
         // The raw-text candidate of the last two tiers: rendered Markdown, else the stripped HTML.
         val rawCandidateText = jinaOutcome.body
             ?: directOutcome.body?.let { stripHtmlToText(it) }
             ?: fallbackOutcome.body?.let { stripHtmlToText(it) }
+            ?: capturedDom?.let { stripHtmlToText(it) }
         val rawCandidateLength = rawCandidateText?.length ?: 0
         // The SAME cleaner the Markdown tier uses, so tiers 4 and 5 never feed page chrome to an API
         // call or wrap it as a conversation.
@@ -188,22 +213,22 @@ object SharedLinkExtractor {
             diagnostics.add("پاک‌ساز، هر ${persian(rawCandidateLength)} کاراکار دریافتی را پوسته دانست و همه را حذف کرد؛ گفتگویی باقی نماند.")
         }
 
-        // Tier 4: AI structuring if text was extracted but formatting was irregular. A minimum length
+        // Tier 5: AI structuring if text was extracted but formatting was irregular. A minimum length
         // plus the conversation marker gate replace `usable(...)`, which cannot tell a scraped chrome
         // string from a real exchange.
         if (rawCandidateLength > 0 && !cleanCandidateText.isNullOrBlank() && aiStructurer != null) {
             when {
                 cleanCandidateText.length < AI_STRUCTURING_MIN_CHARS -> diagnostics.add(
-                    "${layer(4)}: فقط ${persian(cleanCandidateText.length)} کاراکار پاک‌شده ماند (حداقل ${persian(AI_STRUCTURING_MIN_CHARS)})؛ برای جلوگیری از هزینهٔ بی‌دلیل API فراخوانی نشد."
+                    "${layer(5)}: فقط ${persian(cleanCandidateText.length)} کاراکار پاک‌شده ماند (حداقل ${persian(AI_STRUCTURING_MIN_CHARS)})؛ برای جلوگیری از هزینهٔ بی‌دلیل API فراخوانی نشد."
                 )
                 !looksLikeConversation(cleanCandidateText) -> diagnostics.add(
-                    "${layer(4)}: هیچ نشانهٔ گفتگو در متن نبود؛ پوستهٔ صفحه به هوش مصنوعی داده نشد."
+                    "${layer(5)}: هیچ نشانهٔ گفتگو در متن نبود؛ پوستهٔ صفحه به هوش مصنوعی داده نشد."
                 )
                 else -> {
                     onProgress?.invoke("بازسازی ساختار مکالمه با هوش مصنوعی...")
                     val parsed = structureUnstructuredTextWithAi(cleanCandidateText.take(8000), platform, aiStructurer)
                     if (parsed != null && !usable(parsed)) {
-                        diagnostics.add("${layer(4)}: ساختاردهی مصنوعی فقط یک سمت گفتگو برگرداند.")
+                        diagnostics.add("${layer(5)}: ساختاردهی مصنوعی فقط یک سمت گفتگو برگرداند.")
                     }
                     val session = parsed?.takeIf { usable(it) }
                     if (session != null) {
@@ -213,14 +238,14 @@ object SharedLinkExtractor {
             }
         }
 
-        // Tier 5: Fallback conversational wrapper. `createFallbackSession` manufactures one user and
+        // Tier 6: Fallback conversational wrapper. `createFallbackSession` manufactures one user and
         // one assistant row for ANY input, so `usable(fallbackSession)` here was always true and let
         // 481 characters of Tailwind class names through as a success. The gate is the TEXT now.
         if (rawCandidateLength > FALLBACK_MIN_TEXT_CHARS && !cleanCandidateText.isNullOrBlank()) {
             if (looksLikeConversation(cleanCandidateText)) {
                 return@withContext Result.success(createFallbackSession(cleanCandidateText, platform, cleanUrl))
             }
-            diagnostics.add("${layer(5)}: متن ${persian(cleanCandidateText.length)} کاراکتری نشانهٔ نوبت نداشت؛ پوستهٔ صفحه بود، نه مکالمه.")
+            diagnostics.add("${layer(6)}: متن ${persian(cleanCandidateText.length)} کاراکتری نشانهٔ نوبت نداشت؛ پوستهٔ صفحه بود، نه مکالمه.")
         }
 
         val gotAnyBytes = listOf(directOutcome, jinaOutcome, fallbackOutcome).any { it.bytes > 0 }
@@ -257,6 +282,14 @@ object SharedLinkExtractor {
             Exception(headline + remedy + report)
         )
     }
+
+    internal fun acceptCapturedPage(
+        captureMessage: String?,
+        platform: PlatformPreset,
+        cleanUrl: String
+    ): ChatSession? = WebViewCapture.assemble(captureMessage, platform, cleanUrl) { html ->
+        extractFromHtml(html, platform, cleanUrl)
+    }?.takeIf { usable(it) }
 
     private fun safeResolveSessionImages(
         session: ChatSession,

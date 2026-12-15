@@ -1340,7 +1340,8 @@ class MainViewModel(
                         GenerationRequest(prompt = prompt, operationKind = OperationKind.GENERATE)
                     )
                     if (opResult.outcome == OperationOutcome.SUCCESS) opResult.value else null
-                }
+                },
+                webCapture = { url -> com.example.domain.parser.WebViewPageCapture.capture(getApplication<Application>(), url) }
             )
 
             isExtractingUrl.value = false
