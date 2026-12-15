@@ -237,6 +237,12 @@ fun ExportStudioScreen(
                     onClick = { viewModel.setExportFormat(ExportFormat.HTML) },
                     modifier = Modifier.weight(1f)
                 )
+                FormatOptionCard(
+                    format = ExportFormat.EPUB,
+                    isSelected = exportState.selectedFormat == ExportFormat.EPUB,
+                    onClick = { viewModel.setExportFormat(ExportFormat.EPUB) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 

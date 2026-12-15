@@ -76,6 +76,7 @@ object DocumentExporter {
                 ExportFormat.HTML -> generateHtml(targetFile, session, distillationContent, options)
                 ExportFormat.TXT -> generatePlainText(targetFile, session, distillationContent, options)
                 ExportFormat.JSON -> generateJson(targetFile, session, distillationContent, options)
+                ExportFormat.EPUB -> EpubGenerator.write(targetFile, session, distillationContent, options)
             }
 
             val fileSize = formatFileSize(targetFile.length())
@@ -153,7 +154,7 @@ object DocumentExporter {
             ExportFormat.TXT -> buildPlainText(session, distillationContent, options)
             ExportFormat.JSON -> buildJsonText(session, distillationContent, options)
             ExportFormat.PDF -> pdfHeaderLines(session, options).joinToString("\n")
-            ExportFormat.DOCX, ExportFormat.PPTX -> return null
+            ExportFormat.DOCX, ExportFormat.PPTX, ExportFormat.EPUB -> return null
         }
         return text.lineSequence().take(maxLines).toList()
     }

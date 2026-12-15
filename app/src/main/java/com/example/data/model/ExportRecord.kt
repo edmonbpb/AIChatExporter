@@ -15,7 +15,8 @@ enum class ExportFormat(
     MARKDOWN("md", "text/markdown", "Markdown (.md)", "📝", false),
     HTML("html", "text/html", "سند وب (.html)", "🌐", true),
     TXT("txt", "text/plain", "Plain Text (.txt)", "📑", false),
-    JSON("json", "application/json", "Structured JSON (.json)", "📦", false)
+    JSON("json", "application/json", "Structured JSON (.json)", "📦", false),
+    EPUB("epub", "application/epub+zip", "EPUB e-book (.epub)", "\uD83D\uDCDA", true)
 }
 
 data class ExportRecord(

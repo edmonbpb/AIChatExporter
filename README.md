@@ -8,7 +8,7 @@ service's Terms, privacy, or the law — is solely your responsibility.
 
 An Android app that turns a shared AI-chat link into a document you can keep.
 Paste a public share link, the app reads the conversation, cleans it up, and
-exports it as Word, PDF, PowerPoint, HTML, Markdown, plain text, or JSON.
+exports it as Word, PDF, PowerPoint, EPUB, HTML, Markdown, plain text, or JSON.
 
 ## What it reads
 
