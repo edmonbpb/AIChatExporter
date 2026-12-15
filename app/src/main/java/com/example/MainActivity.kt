@@ -51,6 +51,7 @@ import androidx.fragment.app.FragmentActivity
 import com.example.ui.components.AppBottomNavBar
 import com.example.ui.components.AppScreen
 import com.example.ui.components.AppTopBar
+import com.example.ui.navigation.ShareIntentPolicy
 import com.example.ui.navigation.hardExitAfterDoublePress
 import com.example.ui.navigation.isExitDoublePress
 import com.example.ui.navigation.shouldOfferSecurityEntry
@@ -318,8 +319,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() ?: return
+        if (intent == null || !ShareIntentPolicy.accepts(intent.action, intent.type)) return
+        val sharedText = ShareIntentPolicy.sharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)) ?: return
         if (sharedText.isEmpty()) return
 
         val mayOpen = workspaceMayOpen(
