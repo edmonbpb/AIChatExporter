@@ -65,6 +65,7 @@ import com.example.ui.screens.ExportStudioScreen
 import com.example.ui.screens.ImportScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LockScreen
+import com.example.ui.screens.PdfToolsScreen
 import com.example.ui.screens.SecurityEntryDialog
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VerificationScreen
@@ -405,7 +406,7 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
     // Back button handling: pop to previous or Import screen, double-tap to exit on root Import screen
     BackHandler(enabled = true) {
         focusManager.clearFocus(force = true)
-        if (currentScreen == AppScreen.LIBRARY || currentScreen == AppScreen.SETTINGS) {
+        if (currentScreen == AppScreen.LIBRARY || currentScreen == AppScreen.SETTINGS || currentScreen == AppScreen.PDF_TOOLS) {
             // Side tab: return to the tab the user actually came from. That screen is always
             // already unlocked - every path that shows a tab either calls navigateTo (which
             // unlocks) or calls unlockScreen just before setting the screen - so this cannot grow
@@ -499,6 +500,7 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
                     AppScreen.EXPORT -> ExportStudioScreen(viewModel = viewModel)
                     AppScreen.LIBRARY -> LibraryScreen(viewModel = viewModel)
                     AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
+                    AppScreen.PDF_TOOLS -> PdfToolsScreen()
                 }
             }
         }

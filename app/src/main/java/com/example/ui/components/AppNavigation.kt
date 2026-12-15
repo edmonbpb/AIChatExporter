@@ -34,10 +34,12 @@ import androidx.compose.material.icons.automirrored.outlined.Input
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -98,7 +100,8 @@ enum class AppScreen(
     DISTILL("پالایش هوشمند", "AI Distill", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "tab_distill", 3),
     EXPORT("صدور اسناد", "Export", Icons.Filled.FileDownload, Icons.Outlined.FileDownload, "tab_export", 4),
     LIBRARY("کتابخانه", "Library", Icons.Filled.Folder, Icons.Outlined.Folder, "tab_library", null),
-    SETTINGS("تنظیمات", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "tab_settings", null)
+    SETTINGS("تنظیمات", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "tab_settings", null),
+    PDF_TOOLS("ابزارهای PDF", "PDF Tools", Icons.Filled.PictureAsPdf, Icons.Outlined.PictureAsPdf, "tab_pdf_tools", null)
 }
 
 /**
@@ -152,7 +155,7 @@ fun AppBottomNavBar(
     val visibleScreens = remember(progressiveEnabled, unlockedScreens) {
         if (progressiveEnabled) {
             AppScreen.values().filter { screen ->
-                screen in unlockedScreens || screen == AppScreen.IMPORT || screen == AppScreen.LIBRARY || screen == AppScreen.SETTINGS
+                screen in unlockedScreens || screen == AppScreen.IMPORT || screen == AppScreen.LIBRARY || screen == AppScreen.SETTINGS || screen == AppScreen.PDF_TOOLS
             }
         } else {
             AppScreen.values().toList()
