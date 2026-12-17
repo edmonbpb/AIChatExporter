@@ -22,7 +22,7 @@ import java.util.regex.Pattern
 
 object SharedLinkExtractor {
 
-    private val httpClient = OkHttpClient.Builder()
+    private val defaultHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -109,7 +109,8 @@ object SharedLinkExtractor {
         url: String,
         onProgress: ((String) -> Unit)? = null,
         aiStructurer: (suspend (String) -> String?)? = null,
-        webCapture: (suspend (String) -> String?)? = null
+        webCapture: (suspend (String) -> String?)? = null,
+        httpClient: OkHttpClient = defaultHttpClient
     ): Result<ChatSession> = withContext(Dispatchers.IO) {
         val cleanUrl = extractUrl(url) ?: return@withContext Result.failure(
             IllegalArgumentException("آدرس لینک معتبر نیست. لطفاً یک آدرس وب صحیح وارد کنید.")
@@ -125,7 +126,7 @@ object SharedLinkExtractor {
 
         // Tier 1: Direct HTTP fetch with rich Chrome headers
         onProgress?.invoke("در حال برقراری ارتباط با سرور ${platform.displayName}...")
-        val directOutcome = tryDirectFetch(cleanUrl, 1, onProgress)
+        val directOutcome = tryDirectFetch(cleanUrl, 1, onProgress, httpClient)
         diagnostics.add(progressLineFor(1, directOutcome))
         val directHtml = directOutcome.body
 
@@ -144,7 +145,7 @@ object SharedLinkExtractor {
 
         // Tier 2: Headless reader proxy (Jina Reader) which renders JS and bypasses Cloudflare Turnstile
         onProgress?.invoke("بارگیری امن محتوا از طریق موتور هوشمند رندر...")
-        val jinaOutcome = tryFetchJinaReader(cleanUrl, 2, onProgress)
+        val jinaOutcome = tryFetchJinaReader(cleanUrl, 2, onProgress, httpClient)
         diagnostics.add(progressLineFor(2, jinaOutcome))
         val jinaMarkdown = jinaOutcome.body
         if (!jinaMarkdown.isNullOrBlank()) {
@@ -162,7 +163,7 @@ object SharedLinkExtractor {
 
         // Tier 3: Secondary open web proxy
         onProgress?.invoke("تلاش با اتصال پشتیبان...")
-        val fallbackOutcome = tryFetchAllOrigins(cleanUrl, 3, onProgress)
+        val fallbackOutcome = tryFetchAllOrigins(cleanUrl, 3, onProgress, httpClient)
         diagnostics.add(progressLineFor(3, fallbackOutcome))
         val fallbackHtml = fallbackOutcome.body
         if (!fallbackHtml.isNullOrBlank()) {
@@ -355,7 +356,7 @@ object SharedLinkExtractor {
             val request = Request.Builder()
                 .url(url)
                 .build()
-            httpClient.newCall(request).execute().use { response ->
+            defaultHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     null
                 } else {
@@ -441,7 +442,11 @@ object SharedLinkExtractor {
      * its tier owns. When the budget is empty it returns `null` INSTEAD of a response: nothing went
      * out, so there is nothing for the caller to read and nothing to close.
      */
-    private fun executeFinalResponse(request: Request, budget: ReaderRequestBudget): Pair<Response?, Boolean> {
+    private fun executeFinalResponse(
+        request: Request,
+        budget: ReaderRequestBudget,
+        httpClient: OkHttpClient
+    ): Pair<Response?, Boolean> {
         if (!budget.spend()) return null to false
         val first = httpClient.newCall(request).execute()
         if (first.code !in 100..199) return first to false
@@ -470,7 +475,12 @@ object SharedLinkExtractor {
         )
     }
 
-    private fun tryDirectFetch(url: String, tier: Int, onProgress: ((String) -> Unit)?): FetchOutcome {
+    private fun tryDirectFetch(
+        url: String,
+        tier: Int,
+        onProgress: ((String) -> Unit)?,
+        httpClient: OkHttpClient
+    ): FetchOutcome {
         // Tier 1 owns its own budget: the ceiling is per layer, so a tier-2 refusal can never take
         // the tier-1 `103` retry away — that retry is request 2 of 2 and still fits.
         val budget = ReaderRequestBudget()
@@ -489,7 +499,7 @@ object SharedLinkExtractor {
                 .header("Upgrade-Insecure-Requests", "1")
                 .build()
 
-            val (response, repeatedInformational) = executeFinalResponse(request, budget)
+            val (response, repeatedInformational) = executeFinalResponse(request, budget, httpClient)
             if (response == null) {
                 budgetRefusedOutcome()
             } else if (repeatedInformational) {
@@ -518,7 +528,12 @@ object SharedLinkExtractor {
      * records why an otherwise readable body was thrown away. [budget] is the tier's, so the
      * informational re-send here is charged to the same ceiling the keyless retry has to fit in.
      */
-    private fun fetchJinaReader(url: String, key: String?, budget: ReaderRequestBudget): FetchOutcome {
+    private fun fetchJinaReader(
+        url: String,
+        key: String?,
+        budget: ReaderRequestBudget,
+        httpClient: OkHttpClient
+    ): FetchOutcome {
         val jinaUrl = "https://r.jina.ai/$url"
         val request = Request.Builder()
             .url(jinaUrl)
@@ -528,7 +543,7 @@ object SharedLinkExtractor {
             .apply { if (key != null) header("Authorization", "Bearer $key") }
             .build()
 
-        val (response, repeatedInformational) = executeFinalResponse(request, budget)
+        val (response, repeatedInformational) = executeFinalResponse(request, budget, httpClient)
         if (response == null) return budgetRefusedOutcome()
         if (repeatedInformational) return informationalOutcome(response)
         return response.use {
@@ -550,7 +565,12 @@ object SharedLinkExtractor {
         }
     }
 
-    private fun tryFetchJinaReader(url: String, tier: Int, onProgress: ((String) -> Unit)?): FetchOutcome {
+    private fun tryFetchJinaReader(
+        url: String,
+        tier: Int,
+        onProgress: ((String) -> Unit)?,
+        httpClient: OkHttpClient
+    ): FetchOutcome {
         // Read the key once: a settings write between the check and the request must not send a
         // header the caller did not account for.
         val key = readerApiKey?.trim()?.takeIf { it.isNotEmpty() }
@@ -558,11 +578,11 @@ object SharedLinkExtractor {
         // keyless retry both spend from it, so the 1xx re-sends included the layer cannot exceed 2.
         val budget = ReaderRequestBudget()
         val outcome = try {
-            val keyedOutcome = fetchJinaReader(url, key, budget)
+            val keyedOutcome = fetchJinaReader(url, key, budget, httpClient)
             // یک کلیدِ کهنه نباید درِ بی‌کلید را ببندد: همان درخواست، دقیقاً یک بار، بدونِ
             // `Authorization`. حلقه و بازگشتِ زمانی ندارد؛ سقفِ این لایه دو درخواست است.
             val mayRetryKeyless = shouldSendKeylessRetry(keyedOutcome.httpCode, key != null, budget)
-            val keylessOutcome = if (mayRetryKeyless) fetchJinaReader(url, null, budget) else null
+            val keylessOutcome = if (mayRetryKeyless) fetchJinaReader(url, null, budget, httpClient) else null
             // تلاشِ بی‌کلید موفق بود، همان بدنه برمی‌گردد و `error` جملۀ صادقِ همان وضعیت می‌شود؛
             // اگر آن هم شکست، نتیجۀ «کلید رد شد» مثلِ امروز می‌ماند.
             if (keylessOutcome != null && keylessOutcome.error == null) {
@@ -577,7 +597,12 @@ object SharedLinkExtractor {
         return outcome
     }
 
-    private fun tryFetchAllOrigins(url: String, tier: Int, onProgress: ((String) -> Unit)?): FetchOutcome {
+    private fun tryFetchAllOrigins(
+        url: String,
+        tier: Int,
+        onProgress: ((String) -> Unit)?,
+        httpClient: OkHttpClient
+    ): FetchOutcome {
         val budget = ReaderRequestBudget()
         val outcome = try {
             val encoded = URLEncoder.encode(url, "UTF-8")
@@ -587,7 +612,7 @@ object SharedLinkExtractor {
                 .header("User-Agent", "Mozilla/5.0")
                 .build()
 
-            val (response, repeatedInformational) = executeFinalResponse(request, budget)
+            val (response, repeatedInformational) = executeFinalResponse(request, budget, httpClient)
             if (response == null) {
                 budgetRefusedOutcome()
             } else if (repeatedInformational) {
