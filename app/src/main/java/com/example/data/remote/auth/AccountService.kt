@@ -1,5 +1,7 @@
 package com.example.data.remote.auth
 
+import android.content.Context
+
 /**
  * What an account call can answer. Every case but [Failed] and [Unavailable] is a fact about the
  * account, never a sentence to show; the two failure cases carry the only Persian an auth call may
@@ -86,3 +88,11 @@ object UnconfiguredAccountService : AccountService {
 
     override fun signOut() {}
 }
+
+/**
+ * The account service this build uses. Cloud accounts are temporarily disabled
+ * ([com.example.config.CloudFeatures.ACCOUNT_ENABLED] = false), so every call answers
+ * [AccountOutcome.Unavailable] and nothing imports Firebase. Re-enabling later restores
+ * `FirebaseAccountService` and this function's Firebase branch.
+ */
+fun accountServiceFor(context: Context): AccountService = UnconfiguredAccountService

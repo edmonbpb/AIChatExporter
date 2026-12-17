@@ -1,11 +1,8 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 // A public artifact must not carry the owner's AI key: anyone who installs it could spend that
@@ -101,10 +98,6 @@ secrets {
   }
 }
 
-// WARN, not ERROR: a checkout without google-services.json must still build (the file is
-// gitignored). scripts/security-gate.sh is what stops an unconfigured artifact from being handed out.
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
-
 ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -148,10 +141,9 @@ dependencies {
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
 
-  // Real accounts. Only FirebaseAccountService may import these; every other file goes through
-  // AccountService so the flow stays testable without a Firebase project.
-  implementation(platform(libs.firebase.bom))
-  implementation(libs.firebase.auth)
+  // Firebase Auth is temporarily disabled (CloudFeatures.ACCOUNT_ENABLED = false): the app needs no
+  // account. The `firebase-bom`/`firebase-auth` entries stay in libs.versions.toml, unused, so a
+  // later re-enable is a two-line restore here plus bringing FirebaseAccountService.kt back.
 
   // The two keys the owner types in. EncryptedSharedPreferences keeps them out of the clear prefs
   // file that also carries the session; the artifact is pinned because the cache holds only this

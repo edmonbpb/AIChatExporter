@@ -4,5 +4,5 @@ plugins {
   alias(libs.plugins.kotlin.compose) apply false
   alias(libs.plugins.google.devtools.ksp) apply false
   alias(libs.plugins.secrets) apply false
-  alias(libs.plugins.google.services) apply false
+  // google-services stays out while Firebase is disabled; re-add it with the Firebase deps to re-enable.
 }
