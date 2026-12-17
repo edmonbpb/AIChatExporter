@@ -59,7 +59,7 @@ fun workspaceMayOpen(
     pendingVerificationEmail: String?,
     lockInWay: Boolean,
     accountEnabled: Boolean = true
-): Boolean = if (!accountEnabled) true else
+): Boolean =
     !lockInWay &&
         !shouldShowVerification(pendingVerificationEmail, lockInWay, accountEnabled) &&
         !shouldShowAuth(signedIn, manualSignInRequested, signInRequiredOnStart, accountEnabled)

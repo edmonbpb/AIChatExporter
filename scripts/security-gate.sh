@@ -49,9 +49,11 @@ if [ -f "$ROOT/app/google-services.json" ]; then
   project_id="$(timeout 20 awk -F'"' '/"project_id"/ {print $4; exit}' "$ROOT/app/google-services.json")"
   if [ -n "$project_id" ] && timeout 60 grep -a -q "$project_id" "$work/resources.arsc"; then
     fail "the Firebase project_id ($project_id) leaked from google-services.json into resources.arsc"
+  else
+    pass "no Firebase project_id from google-services.json in resources.arsc"
   fi
 else
-  # No google-services.json on this machine: fine — the artifact was built with -PpublicBuild=true
+  # No google-services.json on this machine: fine - the artifact was built with -PpublicBuild=true
   # and has no Firebase config embedded; re-enable cloud to restore the old assertion.
   pass "no google-services.json on this machine; no Firebase config embedded"
 fi

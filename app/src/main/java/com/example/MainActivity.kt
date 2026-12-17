@@ -347,7 +347,11 @@ class MainActivity : FragmentActivity() {
             viewModel.holdIncomingShare(sharedText)
             Toast.makeText(
                 this,
-                "متنِ به‌اشتراک‌گذاشته‌شده نگه داشته شد؛ بعد از بازِ‌کردنِ قفل و پاسخِ ایمیل وارد می‌شود.",
+                if (CloudFeatures.ACCOUNT_ENABLED) {
+                    "متنِ به‌اشتراک‌گذاشته‌شده نگه داشته شد؛ بعد از بازِ‌کردنِ قفل و پاسخِ ایمیل وارد می‌شود."
+                } else {
+                    "متنِ به‌اشتراک‌گذاشته‌شده نگه داشته شد؛ بعد از بازِ‌کردنِ قفل وارد می‌شود."
+                },
                 Toast.LENGTH_SHORT
             ).show()
             return

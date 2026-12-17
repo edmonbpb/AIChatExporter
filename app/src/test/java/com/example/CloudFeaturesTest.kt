@@ -65,4 +65,28 @@ class CloudFeaturesTest {
             )
         )
     }
+
+    @Test
+    fun withAccountsDisabledTheLockStillBlocksAnIncomingShare() {
+        assertFalse(
+            workspaceMayOpen(
+                signedIn = false,
+                manualSignInRequested = false,
+                signInRequiredOnStart = false,
+                pendingVerificationEmail = null,
+                lockInWay = true,
+                accountEnabled = false
+            )
+        )
+        assertTrue(
+            workspaceMayOpen(
+                signedIn = false,
+                manualSignInRequested = false,
+                signInRequiredOnStart = false,
+                pendingVerificationEmail = null,
+                lockInWay = false,
+                accountEnabled = false
+            )
+        )
+    }
 }

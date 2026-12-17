@@ -1019,7 +1019,7 @@ fun SettingsScreen(
                     Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "حالت مهمان (Guest Mode): حساب و گفتگوها در حافظهٔ همین دستگاه می‌مانند؛ بازکردنِ لینکِ اشتراک و پالایشِ هوشمند متن را به بیرون می‌فرستد، آن‌طور که در بالا نوشته شده است.",
+                        text = "حالت محلی: گفتگوها و پشتیبان‌ها فقط در حافظهٔ همین دستگاه می‌مانند؛ بازکردنِ لینکِ اشتراک و پالایشِ هوشمند متن را به بیرون می‌فرستد، آن‌طور که در بالا نوشته شده است.",
                         style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF10B981), fontSize = 10.5.sp)
                     )
                 }

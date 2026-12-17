@@ -436,7 +436,7 @@ class MainViewModel(
     // drive.file grant and the card flips back to "connected". beginDriveConsent() is what lifts it.
     private var driveSignedOut = prefs.getBoolean("drive_disconnected", false)
 
-    fun driveLastBackupDate(): String? = backupManager.lastBackupDate()
+    fun driveLastBackupDate(): String? = if (driveEnabled) driveBackupManager.lastBackupDate() else backupManager.lastBackupDate()
 
     private suspend fun driveTokenOrNull(): String? {
         if (!driveEnabled) return null
