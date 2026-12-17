@@ -26,7 +26,8 @@ optional reader key can help when a site refuses direct requests.
 - Paragraph-level text direction: Persian runs right-to-left and English runs
   left-to-right inside the same document, in every export format
 - Export studio with per-format options
-- Local library of conversations and exports (Room), plus optional Google Drive backup
+- Local library of conversations and exports (Room), plus on-device backup and restore
+- No account or sign-in: the app opens behind the optional device app lock (PIN, pattern, password or biometric)
 - Daily automatic backup, and a restore that never overwrites newer local data
 - Background export, so long documents do not block the screen
 
@@ -43,8 +44,9 @@ cp .env.example .env      # then fill in the values
 `.env` holds:
 
 - `GEMINI_API_KEY` - optional; importing links works without it
-- `GOOGLE_CLIENT_ID` - the Web client ID of a Google Cloud project whose Android
-  OAuth client is registered for this package name and signing SHA-1
+
+Google sign-in and Google Drive backup are temporarily disabled in this release, so
+`GOOGLE_CLIENT_ID` is unused until they are re-enabled.
 
 Release builds are signed from three environment variables: `KEYSTORE_PATH`,
 `STORE_PASSWORD`, and `KEY_PASSWORD`. Add `-PpublicBuild=true` to leave the AI

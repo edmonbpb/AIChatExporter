@@ -33,16 +33,27 @@ else
   fail "$hits AI-key-shaped strings found in the dex files; build with -PpublicBuild=true"
 fi
 
-# 2. The account service must actually be configured, or sign-up only ever answers that it is not.
+# 2. The account service must not carry Firebase in a disabled-release build, and no
+# Firebase project_id may leak into the resources.arsc from the source-config file.
+# In a re-enabled cloud build the old assertion is restored.
+# Play Services still brings the generic FirebaseException types; Firebase Auth itself
+# (com/google/firebase/auth/...) is what must be absent while the account feature is off.
+no_firebase_dex=$(timeout 120 grep -a -E 'com[/.]google[/.]firebase[/.]auth' "$work"/classes*.dex 2>/dev/null | wc -l)
+if [ "$no_firebase_dex" -eq 0 ]; then
+  pass "no Firebase auth classes in the dex files"
+else
+  fail "$no_firebase_dex Firebase auth class-shaped strings found in the dex files"
+fi
+
 if [ -f "$ROOT/app/google-services.json" ]; then
   project_id="$(timeout 20 awk -F'"' '/"project_id"/ {print $4; exit}' "$ROOT/app/google-services.json")"
   if [ -n "$project_id" ] && timeout 60 grep -a -q "$project_id" "$work/resources.arsc"; then
-    pass "the account configuration is inside ($project_id)"
-  else
-    fail "no trace of $project_id in the artifact: this build carries no account service"
+    fail "the Firebase project_id ($project_id) leaked from google-services.json into resources.arsc"
   fi
 else
-  fail "app/google-services.json is not on this machine, so the artifact cannot carry it"
+  # No google-services.json on this machine: fine — the artifact was built with -PpublicBuild=true
+  # and has no Firebase config embedded; re-enable cloud to restore the old assertion.
+  pass "no google-services.json on this machine; no Firebase config embedded"
 fi
 
 # 3. A release handed out must not be debuggable: run-as and the debugger reach the app's files.
