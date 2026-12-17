@@ -258,5 +258,44 @@ Do NOT run gradlew, adb, emulator, or git add/commit. You MAY run:
 (note: Stage 3 only scans app/src and docs; it may not cover build.gradle.kts, that is fine -
 just report the result). Report the exact line changed and the Stage 3 result.
 
+---
+
+## Item 8E - plan Task 1: include MIGRATION_2_3 in ProviderSchemaMigrationTest (agent 5, after 8D)
+
+File you own:
+
+- `app/src/androidTest/java/com/example/provider/ProviderSchemaMigrationTest.kt`
+
+The instrumented run on `R58X30GS9QJ` failed with
+`IllegalStateException: A migration from 2 to 3 was required but not found` at line 59 because the
+test's `Room.databaseBuilder` only registers `MIGRATION_1_2` while `AppDatabase` is version 3.
+This is plan Task 1 (docs/superpowers/plans/2026-12-15-pre-release-fixes-and-release-gate.md
+lines 22-67). Apply exactly the plan's Step 2:
+
+1. Add import `com.example.data.local.MIGRATION_2_3` next to the existing
+   `import com.example.data.local.MIGRATION_1_2`.
+2. Change the builder call
+
+```kotlin
+        val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
+            .addMigrations(MIGRATION_1_2)
+            .build()
+```
+
+to
+
+```kotlin
+        val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .build()
+```
+
+Do not change anything else in the file (the `helper.runMigrationsAndValidate(TEST_DB, 2, true,
+MIGRATION_1_2)` call stays as is). Use the `edit` tool.
+
+Do NOT run gradlew, adb, emulator, or git add/commit. You MAY run:
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage 3`
+Report the exact lines changed and the Stage 3 result.
+
 2. Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage 3` and
    confirm PASS with `findings=0`. Report the edit and the result. Do not run gradlew.
