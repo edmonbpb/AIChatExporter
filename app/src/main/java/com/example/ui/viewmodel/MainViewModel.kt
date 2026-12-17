@@ -6,8 +6,10 @@ import android.content.Intent
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.config.CloudFeatures
 import com.example.data.local.AppDatabase
 import com.example.data.backup.BackupManager
+import com.example.data.backup.DriveBackupManager
 import com.example.data.local.AIDistillationEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
@@ -227,7 +229,11 @@ class MainViewModel(
     application: Application,
     private val account: AccountService = accountServiceFor(application),
     private val secrets: KeyStorage = keyStorageFor(application),
-    private val providers: ProviderDependencies? = null
+    private val providers: ProviderDependencies? = null,
+    // The release value comes from CloudFeatures; tests of the dormant account flow pass true.
+    private val accountEnabled: Boolean = CloudFeatures.ACCOUNT_ENABLED,
+    // Same idea for the Drive road: the release value is the switch, dormant tests pass true.
+    private val driveEnabled: Boolean = CloudFeatures.DRIVE_BACKUP_ENABLED
 ) : AndroidViewModel(application) {
 
     // `by viewModels()` in `MainActivity` builds this class by asking the JVM for a constructor whose
@@ -308,14 +314,20 @@ class MainViewModel(
     // The address whose confirmation is still outstanding. Stored, because the wait outlives this
     // process: the mail is opened in another app, and the owner may close this one before tapping the
     // link. An empty value means no wait, so a restored null never parks anyone on a blank screen.
+    // With the account feature off nothing is ever restored: there is no form to wait for.
     private val _pendingVerification = MutableStateFlow(
-        prefs.getString("pending_verification_email", null)?.takeIf { it.isNotBlank() }
+        if (accountEnabled) {
+            prefs.getString("pending_verification_email", null)?.takeIf { it.isNotBlank() }
+        } else null
     )
     val pendingVerification: StateFlow<String?> = _pendingVerification.asStateFlow()
 
     // Set by the deliberate double-back exit and read once by the next cold start: the account may
-    // still be on this device, but the owner asked to be out of the app.
-    private val _signInRequiredOnStart = MutableStateFlow(prefs.getBoolean("exit_requires_login", false))
+    // still be on this device, but the owner asked to be out of the app. Ignored while the account
+    // feature is off, because there is no form for it to open.
+    private val _signInRequiredOnStart = MutableStateFlow(
+        accountEnabled && prefs.getBoolean("exit_requires_login", false)
+    )
     val signInRequiredOnStart: StateFlow<Boolean> = _signInRequiredOnStart.asStateFlow()
 
     // Navigation & Screen
@@ -391,19 +403,23 @@ class MainViewModel(
     private val _distillationHistory = MutableStateFlow<List<AIDistillationEntity>>(emptyList())
     val distillationHistory: StateFlow<List<AIDistillationEntity>> = _distillationHistory.asStateFlow()
 
-    // Drive backup: one file a day in a visible folder, restored by hand and never destructive.
+    // Backup: local-only by default, one file a day in filesDir/backups, restored by hand and never
+    // destructive. The Drive manager below is dormant while CloudFeatures.DRIVE_BACKUP_ENABLED is false.
     private val backupManager by lazy { BackupManager(getApplication(), db) }
+    private val driveBackupManager by lazy { DriveBackupManager(getApplication(), db) }
     private val _driveBackupStatus = MutableStateFlow<String?>(null)
     val driveBackupStatus: StateFlow<String?> = _driveBackupStatus.asStateFlow()
     // Drive's own answer, kept on disk beside the backup date: a revocation outlives this process, and
     // Google's token cache outlives the revocation, so the card cannot be rebuilt from the token alone.
-    private var driveRefused = backupManager.driveRefused()
+    private var driveRefused = driveBackupManager.driveRefused()
     private val _driveLinked = MutableStateFlow(
-        // B-47: a stored disconnect is the user's own decision and it outranks Google's cached grant on
-        // this cold start - the cache still holds `drive.file` because disconnecting here never revokes
-        // consent on the Google side. Only connect (beginDriveConsent) or a new session (persistUser)
-        // takes the marker off and lets the cached grant speak again.
-        !prefs.getBoolean("drive_disconnected", false) &&
+        // With Drive disabled the card can never read "connected", whatever Google's cache still holds.
+        driveEnabled &&
+            // B-47: a stored disconnect is the user's own decision and it outranks Google's cached grant on
+            // this cold start - the cache still holds `drive.file` because disconnecting here never revokes
+            // consent on the Google side. Only connect (beginDriveConsent) or a new session (persistUser)
+            // takes the marker off and lets the cached grant speak again.
+            !prefs.getBoolean("drive_disconnected", false) &&
             driveLinkedAfterToken(
                 tokenMinted = DriveAuth.hasConsent(application),
                 driveRefused = driveRefused
@@ -423,6 +439,7 @@ class MainViewModel(
     fun driveLastBackupDate(): String? = backupManager.lastBackupDate()
 
     private suspend fun driveTokenOrNull(): String? {
+        if (!driveEnabled) return null
         val outcome = withContext(Dispatchers.IO) { DriveAuth.accessToken(getApplication()) }
         currentCoroutineContext().ensureActive()
         return when (outcome) {
@@ -451,6 +468,7 @@ class MainViewModel(
     }
 
     private fun launchDriveOperation(background: Boolean = false, action: suspend () -> Unit) {
+        if (!driveEnabled) return
         if (driveSignedOut || driveConsentPending) return
         if (background && driveOperation?.isActive == true) return
         driveOperation?.cancel()
@@ -468,6 +486,27 @@ class MainViewModel(
         }
     }
 
+    /**
+     * The local counterpart of [launchDriveOperation]: same serialisation, no Drive guard, and the
+     * outcome's own sentence goes on the card. `null` from the action means "nothing to report"
+     * (for example the automatic run found today's backup already done).
+     */
+    private fun launchLocalBackup(background: Boolean = false, action: suspend () -> BackupManager.Outcome?) {
+        if (background && driveOperation?.isActive == true) return
+        driveOperation?.cancel()
+        driveOperation = viewModelScope.launch {
+            driveOperationMutex.withLock {
+                try {
+                    action()?.let { _driveBackupStatus.value = it.message }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        }
+    }
+
     /** Re-checks the connection when the card opens. Silent on success: the card already shows it. */
     fun refreshDriveConnection() {
         launchDriveOperation(background = true) {
@@ -476,6 +515,7 @@ class MainViewModel(
     }
 
     fun beginDriveConsent(): Boolean {
+        if (!driveEnabled) return false
         // Pressing connect again is the user's fresh answer: a disconnect is not a permanent lock-out,
         // so the signed-out flag and the stored disconnect marker are cleared before the guard can
         // refuse the ask - the marker outranked the cached grant only until this very press.
@@ -493,6 +533,7 @@ class MainViewModel(
     }
 
     fun onDriveConsentResult(granted: Boolean) {
+        if (!driveEnabled) return
         if (!driveConsentPending) return
         driveConsentPending = false
         if (!granted) {
@@ -506,6 +547,7 @@ class MainViewModel(
     }
 
     fun onDriveConsentError() {
+        if (!driveEnabled) return
         if (!driveConsentPending) return
         driveConsentPending = false
         _driveLinked.value = false
@@ -537,14 +579,21 @@ class MainViewModel(
      */
     private fun rememberDriveRefused(refused: Boolean) {
         driveRefused = refused
-        backupManager.rememberDriveRefused(refused)
+        driveBackupManager.rememberDriveRefused(refused)
     }
 
     fun backUpToDriveNow() {
+        if (!driveEnabled) {
+            launchLocalBackup {
+                _driveBackupStatus.value = "در حال پشتیبان‌گیری…"
+                backupManager.backUp()
+            }
+            return
+        }
         launchDriveOperation {
             _driveBackupStatus.value = "در حال پشتیبان‌گیری…"
             val token = driveTokenOrNull() ?: return@launchDriveOperation
-            val outcome = backupManager.backUp(token)
+            val outcome = driveBackupManager.backUp(token)
             currentCoroutineContext().ensureActive()
             if (outcome.accessRefused) {
                 rememberDriveRefused(true)
@@ -558,10 +607,17 @@ class MainViewModel(
     }
 
     fun restoreFromDrive() {
+        if (!driveEnabled) {
+            launchLocalBackup {
+                _driveBackupStatus.value = "در حال بازگردانی…"
+                backupManager.restoreLatest()
+            }
+            return
+        }
         launchDriveOperation {
             _driveBackupStatus.value = "در حال بازگردانی…"
             val token = driveTokenOrNull() ?: return@launchDriveOperation
-            val outcome = backupManager.restoreLatest(token)
+            val outcome = driveBackupManager.restoreLatest(token)
             currentCoroutineContext().ensureActive()
             if (outcome.accessRefused) {
                 rememberDriveRefused(true)
@@ -575,10 +631,16 @@ class MainViewModel(
 
     /** Called once when the app opens: at most one automatic backup per calendar day. */
     fun autoBackUpIfDue() {
+        if (!driveEnabled) {
+            launchLocalBackup(background = true) {
+                if (!backupManager.isDue()) null else backupManager.backUp()
+            }
+            return
+        }
         launchDriveOperation(background = true) {
-            if (!backupManager.isDue()) return@launchDriveOperation
+            if (!driveBackupManager.isDue()) return@launchDriveOperation
             val token = driveTokenOrNull() ?: return@launchDriveOperation
-            val outcome = backupManager.backUp(token)
+            val outcome = driveBackupManager.backUp(token)
             // The daily automatic run is the first call that meets a revocation, and the only one the
             // user never asked for, so it moves the card without adding a sentence of its own.
             if (outcome.accessRefused) {
@@ -851,7 +913,8 @@ class MainViewModel(
     }
 
     fun setPendingVerification(email: String?) {
-        val kept = email?.trim()?.takeIf { it.isNotEmpty() }
+        // No mail wait exists while the account feature is off; the state stays empty either way.
+        val kept = if (accountEnabled) email?.trim()?.takeIf { it.isNotEmpty() } else null
         _pendingVerification.value = kept
         prefs.edit().apply {
             if (kept == null) remove("pending_verification_email")
@@ -941,6 +1004,9 @@ class MainViewModel(
      * the workspace. This one flag has to be on disk before the caller ends the process.
      */
     fun requireSignInOnNextStart() {
+        // With the account feature off there is no form to open on the next start, so the mark is
+        // never written - and a stale one from an older build is never honoured (see the field).
+        if (!accountEnabled) return
         prefs.edit().putBoolean("exit_requires_login", true).commit()
         _signInRequiredOnStart.value = true
     }
@@ -1029,6 +1095,8 @@ class MainViewModel(
     }
 
     fun requestManualSignIn() {
+        // No login form exists to reveal while the account feature is off.
+        if (!accountEnabled) return
         lockManualSignIn.value = true
     }
 

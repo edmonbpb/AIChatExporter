@@ -1,9 +1,8 @@
 package com.example.data.backup
 
 import android.content.Context
+import android.util.Log
 import com.example.data.local.AppDatabase
-import com.example.data.remote.drive.DriveAccessRefusedException
-import com.example.data.remote.drive.DriveClient
 import com.example.domain.backup.BackupFormat
 import com.example.domain.backup.BackupPayload
 import com.example.domain.backup.planRestore
@@ -12,35 +11,29 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.ZoneId
 
 /**
- * One backup, one file, one folder. The manager owns the sequence — read the library, write it as one
- * JSON, put it in Drive — and the restore rule that must never cost the user a conversation: a file
- * replaces a local session only when it is strictly newer, and a session the file has never seen is
- * left untouched.
+ * One backup, one file, one folder - on this device only. Files are written to the app's private
+ * internal storage (`filesDir/backups`), never to Google Drive, so nothing leaves the phone.
+ *
+ * The restore rule is unchanged and is the one that must never cost the user a conversation: a
+ * backup file replaces a local session only when it is strictly newer, and a session the file has
+ * never seen is left untouched. The newest ten files are kept; older ones are pruned after each run.
  */
 internal class BackupManager(
     context: Context,
-    private val db: AppDatabase,
-    private val drive: DriveClient = DriveClient()
+    private val db: AppDatabase
 ) {
     data class Outcome(val ok: Boolean, val message: String, val accessRefused: Boolean = false)
 
-    private val prefs = context.getSharedPreferences("drive_backup", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("local_backup", Context.MODE_PRIVATE)
+
+    /** The folder that holds every backup file, one per run. */
+    private val backupDir: File = File(context.filesDir, BACKUP_DIR_NAME)
 
     fun lastBackupDate(): String? = prefs.getString(KEY_LAST_DATE, null)
-
-    /**
-     * Drive's own answer, kept beside the backup date. Google keeps minting an access token for a while
-     * after a revocation, so a card rebuilt from the token alone would say "connected" again on the next
-     * start; this is the part the view model has to remember across one.
-     */
-    fun driveRefused(): Boolean = prefs.getBoolean(KEY_DRIVE_REFUSED, false)
-
-    fun rememberDriveRefused(refused: Boolean) {
-        prefs.edit().putBoolean(KEY_DRIVE_REFUSED, refused).apply()
-    }
 
     /** The automatic run happens on the first open of a local calendar day. */
     fun isDue(now: Long = System.currentTimeMillis()): Boolean =
@@ -52,10 +45,11 @@ internal class BackupManager(
             .apply()
     }
 
-    suspend fun backUp(token: String): Outcome = withContext(Dispatchers.IO) {
+    suspend fun backUp(): Outcome = withContext(Dispatchers.IO) {
         try {
-            val folderId = drive.ensureFolder(token, BackupFormat.FOLDER_NAME)
-                ?: return@withContext Outcome(false, "پوشهٔ درایو ساخته نشد. اینترنت و اجازهٔ دسترسی را بررسی کن.")
+            if (!backupDir.exists() && !backupDir.mkdirs()) {
+                return@withContext Outcome(false, "پوشهٔ پشتیبان ساخته نشد؛ حافظهٔ داخلی برنامه در دسترس نیست.")
+            }
 
             val sessions = db.chatDao().getAllSessions().first()
             val messages = sessions.flatMap { db.chatDao().getMessagesForSessionSync(it.id) }
@@ -64,27 +58,24 @@ internal class BackupManager(
             val json = BackupPayload(sessions, messages, distillations, records).toJson()
             val name = BackupFormat.fileName()
 
-            if (!drive.upload(token, folderId, name, json)) {
-                return@withContext Outcome(false, "پشتیبان‌گیری انجام نشد؛ هیچ فایلی در درایو ساخته نشد.")
-            }
+            File(backupDir, name).writeText(json, Charsets.UTF_8)
+            pruneOldBackups()
             rememberRun()
             val size = DocumentExporter.formatFileSize(json.toByteArray(Charsets.UTF_8).size.toLong())
-            Outcome(true, "پشتیبان در پوشهٔ ${BackupFormat.FOLDER_NAME} ذخیره شد: $name ($size).")
-        } catch (_: DriveAccessRefusedException) {
-            Outcome(false, REVOKED_MESSAGE, accessRefused = true)
+            Outcome(true, "پشتیبان در حافظهٔ داخلی برنامه ذخیره شد: $name ($size).")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "local backup failed", e)
+            Outcome(false, "پشتیبان‌گیری انجام نشد؛ دوباره تلاش کن.")
         }
     }
 
-    suspend fun restoreLatest(token: String): Outcome = withContext(Dispatchers.IO) {
+    suspend fun restoreLatest(): Outcome = withContext(Dispatchers.IO) {
         try {
-            val folderId = drive.ensureFolder(token, BackupFormat.FOLDER_NAME)
-                ?: return@withContext Outcome(false, "پوشهٔ درایو ساخته نشد. اینترنت و اجازهٔ دسترسی را بررسی کن.")
-
-            val file = drive.newestBackup(token, folderId, BackupFormat.PREFIX)
-                ?: return@withContext Outcome(false, "هیچ پشتیبانی در پوشهٔ درایو پیدا نشد.")
-            val raw = drive.download(token, file.id)
-                ?: return@withContext Outcome(false, "فایل پشتیبان دریافت نشد؛ چیزی روی گوشی تغییر نکرد.")
-            val payload = BackupPayload.fromJson(raw)
+            val latest = backupFiles().maxByOrNull { it.name }
+                ?: return@withContext Outcome(false, "هیچ پشتیبانی در حافظهٔ داخلی برنامه پیدا نشد.")
+            val payload = BackupPayload.fromJson(latest.readText(Charsets.UTF_8))
                 ?: return@withContext Outcome(false, "فایل پشتیبان قابل خواندن نبود؛ چیزی روی گوشی تغییر نکرد.")
 
             val localUpdatedAt = db.chatDao().getAllSessions().first().associate { it.id to it.updatedAt }
@@ -106,20 +97,29 @@ internal class BackupManager(
             if (restored == 0) {
                 Outcome(false, "فایلِ پشتیبان از گفتگوهای گوشی تو تازه‌تر نبود؛ چیزی تغییر نکرد.")
             } else {
-                Outcome(true, "از پشتیبانِ ${file.name}، $restored گفتگو بازگردانی شد.")
+                Outcome(true, "از پشتیبانِ ${latest.name}، $restored گفتگو بازگردانی شد.")
             }
-        } catch (_: DriveAccessRefusedException) {
-            Outcome(false, REVOKED_MESSAGE, accessRefused = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "local restore failed", e)
+            Outcome(false, "بازگردانی انجام نشد؛ چیزی روی گوشی تغییر نکرد.")
         }
     }
 
-    private companion object {
-        const val KEY_LAST_DATE = "last_backup_date"
-        const val KEY_DRIVE_REFUSED = "drive_refused"
+    /** Every file in the folder that carries this app's backup name. */
+    private fun backupFiles(): List<File> =
+        backupDir.listFiles()?.filter { BackupFormat.isBackupFile(it.name) }.orEmpty()
 
-        // What a `401`/`403` from Drive means to the user, said in one place: the consent was taken
-        // back on the Google account page, so the card's connect button is the way out.
-        const val REVOKED_MESSAGE =
-            "دسترسی این برنامه به گوگل درایو در حسابِ تو برداشته شده است؛ با دکمهٔ اتصال دوباره وصلش کن."
+    /** Keeps the newest [MAX_BACKUPS] files (names sort by timestamp) and deletes the rest. */
+    private fun pruneOldBackups() {
+        backupFiles().sortedBy { it.name }.dropLast(MAX_BACKUPS).forEach { it.delete() }
+    }
+
+    private companion object {
+        const val LOG_TAG = "BackupManager"
+        const val BACKUP_DIR_NAME = "backups"
+        const val MAX_BACKUPS = 10
+        const val KEY_LAST_DATE = "last_backup_date"
     }
 }
