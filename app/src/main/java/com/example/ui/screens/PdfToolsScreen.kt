@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ExportFormat
 import com.example.data.model.ExportRecord
+import com.example.domain.bidi.BidiEngine
+import com.example.domain.exporter.DownloadsPublisher
 import com.example.domain.exporter.FileShareHelper
 import com.example.domain.pdf.PdfToolEngine
 import com.example.domain.pdf.PdfToolPlanner
@@ -73,7 +75,10 @@ private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching 
 }.getOrNull()
 
 @Composable
-fun PdfToolsScreen(modifier: Modifier = Modifier) {
+fun PdfToolsScreen(
+    modifier: Modifier = Modifier,
+    usePersianDigits: Boolean = true
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -193,8 +198,13 @@ fun PdfToolsScreen(modifier: Modifier = Modifier) {
             }
 
             Spacer(modifier = Modifier.height(4.dp))
+            val selectedCount = if (usePersianDigits) {
+                BidiEngine.toPersianDigits(pickedUris.size.toString())
+            } else {
+                pickedUris.size.toString()
+            }
             Text(
-                text = pickedUris.size.toString(),
+                text = "تعداد فایل انتخاب‌شده: $selectedCount",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -368,7 +378,8 @@ fun PdfToolsScreen(modifier: Modifier = Modifier) {
                                         )
                                         "numbers" -> PdfToolEngine.addPageNumbers(
                                             inputs.first(),
-                                            outputFile
+                                            outputFile,
+                                            persianDigits = usePersianDigits
                                         )
                                         "watermark" -> PdfToolEngine.addTextWatermark(
                                             inputs.first(),
@@ -391,9 +402,20 @@ fun PdfToolsScreen(modifier: Modifier = Modifier) {
                                             filePath = outputFile.absolutePath,
                                             fileSizeFormatted = "$sizeKb KB"
                                         )
+                                        val publish = DownloadsPublisher.publish(
+                                            context,
+                                            outputFile,
+                                            outputFile.name,
+                                            "application/pdf"
+                                        )
+                                        val downloadNote = if (publish is DownloadsPublisher.Outcome.Published) {
+                                            "\nرونوشت در پوشهٔ Download ذخیره شد: ${publish.displayName}"
+                                        } else {
+                                            ""
+                                        }
                                         PdfToolOutcome(
                                             record = record,
-                                            message = "$PDF_DONE_PREFIX${outputFile.name}"
+                                            message = "$PDF_DONE_PREFIX${outputFile.name}$downloadNote"
                                         )
                                     }
                                 } catch (t: Throwable) {

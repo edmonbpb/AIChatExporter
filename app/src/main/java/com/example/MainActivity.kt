@@ -516,7 +516,7 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
                     AppScreen.EXPORT -> ExportStudioScreen(viewModel = viewModel)
                     AppScreen.LIBRARY -> LibraryScreen(viewModel = viewModel)
                     AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
-                    AppScreen.PDF_TOOLS -> PdfToolsScreen()
+                    AppScreen.PDF_TOOLS -> PdfToolsScreen(usePersianDigits = usePersianDigits)
                 }
             }
         }
