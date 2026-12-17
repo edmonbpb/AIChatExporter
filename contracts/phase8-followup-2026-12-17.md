@@ -233,5 +233,30 @@ as `DistillationProvenanceTest.kt:192` already does:
 `kotlinx.coroutines.runBlocking` is already imported in this test file. Do not change
 `awaitCondition`'s signature or any other test.
 
+---
+
+## Item 8D - bump release versionCode to 8 (agent 4, after 8C)
+
+File you own:
+
+- `app/build.gradle.kts`
+
+`versionCode = 7` was already shipped (release seven, see commit 20f205c and
+docs/reports/security-gate-2026-11-03.md). Per plan Task 7 Step 1, the next release must carry
+`versionCode = 8`.
+
+Change ONLY line 35 of `app/build.gradle.kts`:
+
+- from: `    versionCode = 7`
+- to:   `    versionCode = 8`
+
+Leave `versionName = "1.0"` and every other line untouched. Do not change any signing,
+publicBuild, or dependency configuration. Use the `edit` tool.
+
+Do NOT run gradlew, adb, emulator, or git add/commit. You MAY run:
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage 3`
+(note: Stage 3 only scans app/src and docs; it may not cover build.gradle.kts, that is fine -
+just report the result). Report the exact line changed and the Stage 3 result.
+
 2. Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage 3` and
    confirm PASS with `findings=0`. Report the edit and the result. Do not run gradlew.
