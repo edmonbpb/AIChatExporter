@@ -802,13 +802,14 @@ class MainViewModel(
         // The draft file is the only trace of a conversation the user never pressed «ذخیره» on;
         // signing out deletes it, so nothing here comes back for an account that was left.
         viewModelScope.launch {
+            if (_activeSession.value != null || isExtractingUrl.value || heldShare.value != null) return@launch
             val draft = withContext(Dispatchers.IO) { draftStore.load() }
             if (draft == null || draft.messages.isEmpty()) return@launch
 
             val stored = chatDao.getSessionById(draft.id)
             // A transcript shared into a dead process is parsed on another dispatcher and may already
             // be loaded by now; that conversation is newer than the draft and must survive.
-            if (_activeSession.value != null) return@launch
+            if (_activeSession.value != null || isExtractingUrl.value || heldShare.value != null) return@launch
             if (stored != null) {
                 loadSessionFromDatabase(stored)
                 return@launch
