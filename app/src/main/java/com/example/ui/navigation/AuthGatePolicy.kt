@@ -11,15 +11,15 @@ package com.example.ui.navigation
 fun shouldShowAuth(
     signedIn: Boolean,
     manualSignInRequested: Boolean,
-    signInRequiredOnStart: Boolean = false
-): Boolean = signInRequiredOnStart || !signedIn || manualSignInRequested
+    signInRequiredOnStart: Boolean = false,
+    accountEnabled: Boolean = true
+): Boolean = if (!accountEnabled) false else signInRequiredOnStart || !signedIn || manualSignInRequested
 
 /**
  * The wait on the address confirmation sits in front of the form and the workspace, but never in
  * front of the device lock: the lock is the owner's own gate and it comes first.
  */
-fun shouldShowVerification(pendingVerificationEmail: String?, lockInWay: Boolean): Boolean =
-    !lockInWay && !pendingVerificationEmail.isNullOrBlank()
+fun shouldShowVerification(pendingVerificationEmail: String?, lockInWay: Boolean, accountEnabled: Boolean = true): Boolean = if (!accountEnabled) false else !lockInWay && !pendingVerificationEmail.isNullOrBlank()
 
 /**
  * Whether to offer the device lock as a way in from the login form. Two different roads put the user
@@ -31,8 +31,9 @@ fun shouldOfferSecurityEntry(
     signInRequiredOnStart: Boolean,
     manualSignInRequested: Boolean,
     appLockEnabled: Boolean,
-    deviceCredentialAvailable: Boolean
-): Boolean =
+    deviceCredentialAvailable: Boolean,
+    accountEnabled: Boolean = true
+): Boolean = if (!accountEnabled) false else
     (signInRequiredOnStart || manualSignInRequested) && appLockEnabled && deviceCredentialAvailable
 
 /**
@@ -56,8 +57,9 @@ fun workspaceMayOpen(
     manualSignInRequested: Boolean,
     signInRequiredOnStart: Boolean,
     pendingVerificationEmail: String?,
-    lockInWay: Boolean
-): Boolean =
+    lockInWay: Boolean,
+    accountEnabled: Boolean = true
+): Boolean = if (!accountEnabled) true else
     !lockInWay &&
-        !shouldShowVerification(pendingVerificationEmail, lockInWay) &&
-        !shouldShowAuth(signedIn, manualSignInRequested, signInRequiredOnStart)
+        !shouldShowVerification(pendingVerificationEmail, lockInWay, accountEnabled) &&
+        !shouldShowAuth(signedIn, manualSignInRequested, signInRequiredOnStart, accountEnabled)
