@@ -480,6 +480,11 @@ class ProviderFlowEndToEndTest {
         assertEquals(ProviderId.GEMINI.id, refinedProv.providerId)
         assertEquals(geminiKey2.keyRecordId, refinedProv.keyRecordId)
 
+        awaitCondition {
+            db.distillationDao().getDistillationsForSessionSync(sessionId).singleOrNull()?.operationId ==
+                refinedProv.operationId
+        }
+
         val storedAfterRefine = db.distillationDao().getDistillationsForSessionSync(sessionId)
         assertEquals(1, storedAfterRefine.size)
         assertEquals(refinedProv.operationId, storedAfterRefine.single().operationId)
