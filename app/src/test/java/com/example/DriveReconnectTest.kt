@@ -65,7 +65,7 @@ class DriveReconnectTest {
         application = ApplicationProvider.getApplicationContext()
         seedStaleGrant()
         assertTrue("fixture must reproduce the stale cached grant", DriveAuth.hasConsent(application))
-        viewModel = MainViewModel(application)
+        viewModel = MainViewModel(application, accountEnabled = true, driveEnabled = true)
     }
 
     @After
@@ -135,7 +135,7 @@ class DriveReconnectTest {
     }
 
     private fun openSettings() {
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
     }
 
     private fun awaitProbe() {

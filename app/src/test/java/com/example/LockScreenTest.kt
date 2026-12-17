@@ -50,6 +50,25 @@ class LockScreenTest {
     }
 
     @Test
+    fun manualSignInIsHiddenWhenAccountsAreOff() {
+        compose.setContent {
+            MaterialTheme {
+                LockScreen(
+                    onUnlock = { },
+                    onManualSignIn = { },
+                    onRemoveLock = { },
+                    showManualSignIn = false
+                )
+            }
+        }
+
+        compose.onNodeWithTag("lock_screen").assertExists()
+        compose.onNodeWithTag("lock_unlock_btn").assertExists()
+        compose.onNodeWithTag("lock_remove_btn").assertExists()
+        compose.onNodeWithTag("lock_manual_signin_btn").assertDoesNotExist()
+    }
+
+    @Test
     fun theUnlockButtonCallsOnlyTheUnlock() {
         showLockScreen()
 
@@ -91,7 +110,8 @@ class LockScreenTest {
                 LockScreen(
                     onUnlock = { unlockPresses.incrementAndGet() },
                     onManualSignIn = { manualSignInPresses.incrementAndGet() },
-                    onRemoveLock = { removeLockPresses.incrementAndGet() }
+                    onRemoveLock = { removeLockPresses.incrementAndGet() },
+                    showManualSignIn = true
                 )
             }
         }

@@ -52,7 +52,7 @@ class VerificationScreenTest {
     fun setUp() {
         application = ApplicationProvider.getApplicationContext()
         account.reset()
-        viewModel = MainViewModel(application, account, InMemoryKeyStorage()).also {
+        viewModel = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true).also {
             it.setPendingVerification(WAITING_EMAIL)
         }
     }

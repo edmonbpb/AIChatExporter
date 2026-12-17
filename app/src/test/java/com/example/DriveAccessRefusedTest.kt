@@ -5,7 +5,7 @@ import android.content.Context
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.backup.BackupManager
+import com.example.data.backup.DriveBackupManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
@@ -42,11 +42,11 @@ import org.robolectric.annotation.LooperMode
  * B-43, measured on the phone: after the consent is revoked on the Google account page Google keeps
  * minting an access token, so the card still reads "connected" while every Drive call answers `401`
  * and the backup/restore buttons can only ever fail. The refusal has to survive the boundaries it
- * used to die at — Drive's HTTP answer, then [BackupManager]'s outcome — instead of collapsing into
+ * used to die at — Drive's HTTP answer, then [DriveBackupManager]'s outcome — instead of collapsing into
  * the same `null` as "no answer at all".
  *
  * Only Drive itself is replaced: a scripted OkHttp interceptor answers each request, so no socket is
- * opened and no device is touched. [DriveClient], [BackupManager] and a real Room database run the
+ * opened and no device is touched. [DriveClient], [DriveBackupManager] and a real Room database run the
  * way they do on the phone.
  *
  * The card's own rule is here too, because the refusal is only half the fix: Settings re-probes the
@@ -250,12 +250,12 @@ class DriveAccessRefusedTest {
         )
 
         // The answer a Drive call gave before this process ended, read the way the next start reads it.
-        BackupManager(application, db).rememberDriveRefused(true)
+        DriveBackupManager(application, db).rememberDriveRefused(true)
 
         assertFalse("a fresh view model may not re-link a card Drive refused", viewModel().driveLinked.value)
     }
 
-    private fun viewModel(): MainViewModel = MainViewModel(application).also { viewModels += it }
+    private fun viewModel(): MainViewModel = MainViewModel(application, accountEnabled = true, driveEnabled = true).also { viewModels += it }
 
     /** The real Google Play services cache file, so [DriveAuth]'s own check sees a granted scope. */
     private fun seedStaleGrant() {
@@ -271,8 +271,8 @@ class DriveAccessRefusedTest {
             .commit()
     }
 
-    private fun manager(vararg answers: Answer): BackupManager =
-        BackupManager(application, db, DriveClient(http(*answers)))
+    private fun manager(vararg answers: Answer): DriveBackupManager =
+        DriveBackupManager(application, db, DriveClient(http(*answers)))
 
     private fun http(vararg answers: Answer): OkHttpClient =
         OkHttpClient.Builder()

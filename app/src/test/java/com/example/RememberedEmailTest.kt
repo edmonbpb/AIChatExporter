@@ -122,7 +122,8 @@ class RememberedEmailTest {
             FakeAccountService().apply {
                 signInAnswer = AccountOutcome.SignedIn(SAVED_EMAIL, "uid-2")
             },
-            InMemoryKeyStorage()
+            InMemoryKeyStorage(),
+            accountEnabled = true
         ).also { viewModels += it }
 
     private fun authPrefs() = application.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE)

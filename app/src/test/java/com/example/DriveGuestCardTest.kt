@@ -97,8 +97,8 @@ class DriveGuestCardTest {
 
     @Test
     fun guestCardAsksForAGoogleSignInInsteadOfBlamingAMissingPermission() {
-        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage())
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage(), accountEnabled = true, driveEnabled = true)
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         awaitStatus(SIGN_IN_FIRST)
 
@@ -123,8 +123,8 @@ class DriveGuestCardTest {
         // opening Settings re-probes the Drive connection on its own. Guest mode is retired, so the
         // session is put on disk before the view model starts, the way a guest device already holds it.
         seedAppSession(guest = true)
-        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage())
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage(), accountEnabled = true, driveEnabled = true)
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         awaitStatus(SIGN_IN_FIRST)
 
@@ -145,8 +145,8 @@ class DriveGuestCardTest {
         seedCachedGoogleAccount()
         assertNotNull("fixture: Google's local cache holds an account", DriveAuth.lastAccount(application))
         seedAppSession(guest = true)
-        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage())
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage(), accountEnabled = true, driveEnabled = true)
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         awaitStatus(SIGN_IN_FIRST)
 
@@ -171,9 +171,9 @@ class DriveGuestCardTest {
         seedCachedGoogleAccount()
         seedAppSession(guest = false)
         assertNotNull("fixture: Google's local cache holds an account", DriveAuth.lastAccount(application))
-        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage())
+        viewModel = MainViewModel(application, FakeAccountService(), InMemoryKeyStorage(), accountEnabled = true, driveEnabled = true)
         assertFalse("fixture: the app is in a session, not a guest one", viewModel.userProfile.value?.isGuest == true)
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         awaitStatus(CONSENT_MISSING)
 
@@ -205,9 +205,11 @@ class DriveGuestCardTest {
             FakeAccountService().apply {
                 signInAnswer = AccountOutcome.SignedIn(NEW_SESSION_EMAIL, "uid-4")
             },
-            InMemoryKeyStorage()
+            InMemoryKeyStorage(),
+            accountEnabled = true,
+            driveEnabled = true
         )
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
         awaitStatus(CONSENT_MISSING)
         compose.onNodeWithText(CONSENT_MISSING).performScrollTo().assertIsDisplayed()
 

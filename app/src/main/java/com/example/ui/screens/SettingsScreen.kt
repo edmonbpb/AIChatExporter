@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.config.CloudFeatures
 import com.example.domain.bidi.BidiEngine
 import com.example.ui.components.AdaptiveLabel
 import com.example.data.remote.drive.DriveAuth
@@ -97,7 +98,9 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accountEnabled: Boolean = CloudFeatures.ACCOUNT_ENABLED,
+    driveEnabled: Boolean = CloudFeatures.DRIVE_BACKUP_ENABLED
 ) {
     val userProfile by viewModel.userProfile.collectAsState()
     val usePersianDigits by viewModel.usePersianDigits.collectAsState()
@@ -113,6 +116,8 @@ fun SettingsScreen(
     val breadcrumbFontFamilyPreset by viewModel.breadcrumbFontFamilyPreset.collectAsState()
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
     val providerState by viewModel.providerState.collectAsState()
+    val driveStatus by viewModel.driveBackupStatus.collectAsState()
+    val driveLinked by viewModel.driveLinked.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showResetAppearanceDialog by remember { mutableStateOf(false) }
@@ -133,6 +138,39 @@ fun SettingsScreen(
 
     var readerKeyInput by rememberSaveable(key = "reader_key_input") { mutableStateOf(viewModel.getReaderApiKey()) }
     val scrollState = rememberScrollState()
+
+    // One-way backup into a visible folder. The permission is asked here, never silently.
+    val driveContext = LocalContext.current
+    LaunchedEffect(viewModel, driveEnabled) { if (driveEnabled) viewModel.refreshDriveConnection() }
+    val driveSignInLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_CANCELED) {
+            viewModel.onDriveConsentResult(false)
+        } else if (result.resultCode != Activity.RESULT_OK) {
+            viewModel.onDriveConsentError()
+        } else {
+            try {
+                val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                    .getResult(ApiException::class.java)
+                if (account != null) viewModel.onDriveConsentResult(true)
+                else viewModel.onDriveConsentError()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                viewModel.onDriveConsentError()
+            }
+        }
+    }
+    val driveRecoveryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        when (result.resultCode) {
+            Activity.RESULT_OK -> viewModel.onDriveConsentResult(true)
+            Activity.RESULT_CANCELED -> viewModel.onDriveConsentResult(false)
+            else -> viewModel.onDriveConsentError()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -172,7 +210,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "پوسته‌ها، اندازه فونت، هوش مصنوعی و حساب کاربری",
+                        text = "پوسته‌ها، اندازه فونت، هوش مصنوعی و پشتیبان‌گیری",
                         style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF94A3B8), fontSize = 11.5.sp)
                     )
                 }
@@ -182,6 +220,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         // User Account Profile Card
+        if (accountEnabled) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -266,42 +305,8 @@ fun SettingsScreen(
                     }
                 }
 
+                if (driveEnabled) {
                 Spacer(modifier = Modifier.height(10.dp))
-
-                // One-way backup into a visible folder. The permission is asked here, never silently.
-                val driveContext = LocalContext.current
-                val driveStatus by viewModel.driveBackupStatus.collectAsState()
-                val driveLinked by viewModel.driveLinked.collectAsState()
-                LaunchedEffect(viewModel) { viewModel.refreshDriveConnection() }
-                val driveSignInLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()
-                ) { result ->
-                    if (result.resultCode == Activity.RESULT_CANCELED) {
-                        viewModel.onDriveConsentResult(false)
-                    } else if (result.resultCode != Activity.RESULT_OK) {
-                        viewModel.onDriveConsentError()
-                    } else {
-                        try {
-                            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                                .getResult(ApiException::class.java)
-                            if (account != null) viewModel.onDriveConsentResult(true)
-                            else viewModel.onDriveConsentError()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            viewModel.onDriveConsentError()
-                        }
-                    }
-                }
-                val driveRecoveryLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()
-                ) { result ->
-                    when (result.resultCode) {
-                        Activity.RESULT_OK -> viewModel.onDriveConsentResult(true)
-                        Activity.RESULT_CANCELED -> viewModel.onDriveConsentResult(false)
-                        else -> viewModel.onDriveConsentError()
-                    }
-                }
 
                 if (!driveLinked) {
                     OutlinedButton(
@@ -361,10 +366,71 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("drive_status")
                 )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (!driveEnabled) {
+            // Local backup card (on-device only)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("local_backup_card"),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "پشتیبان‌گیری محلی",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { viewModel.backUpToDriveNow() },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("local_backup_now")
+                        ) {
+                            AdaptiveLabel("پشتیبان‌گیری همین حالا", fontSize = 13.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.restoreFromDrive() },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("local_restore")
+                        ) {
+                            AdaptiveLabel("بازگردانی", fontSize = 13.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "هر روزی که برنامه را باز کنی، حداکثر یک پشتیبان خودکار ساخته می‌شود. بازگردانی هیچ گفتگویی را پاک نمی‌کند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "پشتیبان‌ها فقط در حافظهٔ داخلیِ خودِ برنامه روی همین گوشی ذخیره می‌شوند؛ به هیچ سروری فرستاده نمی‌شوند و با حذف برنامه پاک می‌شوند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = driveStatus ?: ("آخرین پشتیبان: " + (viewModel.driveLastBackupDate()?.let { if (usePersianDigits) BidiEngine.toPersianDigits(it) else it } ?: "هنوز نه")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("local_backup_status")
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         // 🌟 Theme Selector Card
         Card(
@@ -867,6 +933,7 @@ fun SettingsScreen(
             }
         }
 
+        if (accountEnabled) {
         Spacer(modifier = Modifier.height(14.dp))
 
         // Prominent Logout Card
@@ -910,6 +977,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -960,6 +1028,7 @@ fun SettingsScreen(
     }
 
     // Logout Confirmation Dialog
+    if (accountEnabled) {
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
@@ -983,8 +1052,10 @@ fun SettingsScreen(
             }
         )
     }
+    }
 
     // Disconnect Confirmation Dialog
+    if (driveEnabled) {
     if (showDisconnectDialog) {
         AlertDialog(
             onDismissRequest = { showDisconnectDialog = false },
@@ -1007,6 +1078,7 @@ fun SettingsScreen(
                 }
             }
         )
+    }
     }
 
     // Appearance Reset Confirmation Dialog

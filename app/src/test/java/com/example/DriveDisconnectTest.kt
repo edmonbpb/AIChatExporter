@@ -71,7 +71,7 @@ class DriveDisconnectTest {
         seedSignedInSession()
         assertNotNull("fixture: an account this app signed in with is still in Google's cache", DriveAuth.lastAccount(application))
         assertFalse("fixture: the cached account itself carries no Drive scope", DriveAuth.hasConsent(application))
-        viewModel = MainViewModel(application)
+        viewModel = MainViewModel(application, accountEnabled = true, driveEnabled = true)
     }
 
     @After
@@ -91,7 +91,7 @@ class DriveDisconnectTest {
         assertTrue("fixture: the session is a signed-in one, not a guest", profileBefore?.isGuest == false)
         assertEquals("fixture: the stored session is this account", ACCOUNT_EMAIL, profileBefore?.email)
 
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         // The card only says "connected" once Drive's token was actually minted - the switch is not
         // under test here, it is the state the disconnect has to undo.

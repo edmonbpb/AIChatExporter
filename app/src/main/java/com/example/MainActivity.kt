@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.config.CloudFeatures
 import com.example.ui.components.AppBottomNavBar
 import com.example.ui.components.AppScreen
 import com.example.ui.components.AppTopBar
@@ -163,8 +164,12 @@ class MainActivity : FragmentActivity() {
                             signInRequiredOnStart = signInRequired,
                             manualSignInRequested = manualSignIn,
                             appLockEnabled = appLockEnabled,
-                            deviceCredentialAvailable = deviceCredentialAvailable
+                            deviceCredentialAvailable = deviceCredentialAvailable,
+                            accountEnabled = CloudFeatures.ACCOUNT_ENABLED
                         )
+
+                        val accountFormInWay = CloudFeatures.ACCOUNT_ENABLED &&
+                            (waitingFor != null && shouldShowVerification(waitingFor, lockInWay))
 
                         when {
                             lockInWay -> LockScreen(
@@ -178,15 +183,21 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
 
-                            waitingFor != null && shouldShowVerification(waitingFor, lockInWay) ->
-                                VerificationScreen(viewModel = viewModel, email = waitingFor)
+                            // With the account feature off there is no form and no mail wait: after
+                            // the lock the workspace opens directly.
+                            !CloudFeatures.ACCOUNT_ENABLED ->
+                                MainAppScreen(viewModel = viewModel, onExitApp = ::exitTheApp)
+
+                            accountFormInWay ->
+                                VerificationScreen(viewModel = viewModel, email = waitingFor!!)
 
                             else -> {
                                 Crossfade(
                                     targetState = shouldShowAuth(
                                         signedIn = userProfile != null,
                                         manualSignInRequested = manualSignIn,
-                                        signInRequiredOnStart = signInRequired
+                                        signInRequiredOnStart = signInRequired,
+                                        accountEnabled = CloudFeatures.ACCOUNT_ENABLED
                                     ),
                                     label = "auth_crossfade"
                                 ) { showAuth ->
@@ -329,7 +340,8 @@ class MainActivity : FragmentActivity() {
             manualSignInRequested = viewModel.lockManualSignIn.value,
             signInRequiredOnStart = viewModel.signInRequiredOnStart.value,
             pendingVerificationEmail = viewModel.pendingVerification.value,
-            lockInWay = lockIsInWay()
+            lockInWay = lockIsInWay(),
+            accountEnabled = CloudFeatures.ACCOUNT_ENABLED
         )
         if (!mayOpen) {
             viewModel.holdIncomingShare(sharedText)

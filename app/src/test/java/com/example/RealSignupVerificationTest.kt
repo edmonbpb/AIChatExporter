@@ -45,7 +45,7 @@ class RealSignupVerificationTest {
             .edit().clear().commit()
         account.reset()
         account.registerAnswer = AccountOutcome.NeedsVerification("new@user.com")
-        viewModel = MainViewModel(application, account, InMemoryKeyStorage())
+        viewModel = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
     }
 
     @Test
@@ -60,7 +60,7 @@ class RealSignupVerificationTest {
     fun theWaitSurvivesANewProcessBecauseItIsTheOwnersOwnHalfFinishedSignup() {
         assertNull("fixture: this process starts with no wait on file", viewModel.pendingVerification.value)
         viewModel.setPendingVerification("new@user.com")
-        val restarted = MainViewModel(application, account, InMemoryKeyStorage())
+        val restarted = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
         assertEquals("new@user.com", restarted.pendingVerification.value)
     }
 

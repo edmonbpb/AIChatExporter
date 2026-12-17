@@ -107,7 +107,8 @@ class AuthScreenSignupTest {
             FakeAccountService().apply {
                 registerAnswer = AccountOutcome.SignedIn(EMAIL, "uid-9")
             },
-            InMemoryKeyStorage()
+            InMemoryKeyStorage(),
+            accountEnabled = true
         )
         compose.setContent { MaterialTheme { AuthScreen(viewModel) } }
         compose.onNodeWithTag("tab_signup").performClick()

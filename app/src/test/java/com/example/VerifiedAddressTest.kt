@@ -55,7 +55,7 @@ class VerifiedAddressTest {
     fun theWaitOpensOnlyWhenTheConfirmedAddressIsThePendingOne() {
         account.verifiedSessionToReport = VerifiedSession("uid-from-provider", "owner@example.com")
 
-        val model = MainViewModel(application, account, InMemoryKeyStorage())
+        val model = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
         model.setPendingVerification("owner@example.com")
         var opened = false
         var refused = false
@@ -74,7 +74,7 @@ class VerifiedAddressTest {
     fun aConfirmedAddressThatIsNotThePendingOneOpensNothing() {
         account.verifiedSessionToReport = VerifiedSession("uid-from-provider", "someone.else@example.com")
 
-        val model = MainViewModel(application, account, InMemoryKeyStorage())
+        val model = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
         model.setPendingVerification("owner@example.com")
         var opened = false
         var settled = false
@@ -94,7 +94,7 @@ class VerifiedAddressTest {
     fun anUnconfirmedAddressKeepsTheWaitUp() {
         account.verifiedSessionToReport = null
 
-        val model = MainViewModel(application, account, InMemoryKeyStorage())
+        val model = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
         model.setPendingVerification("owner@example.com")
         var opened = false
         var settled = false
@@ -116,7 +116,7 @@ class VerifiedAddressTest {
         account.verified = true
         account.verifiedSessionToReport = null
 
-        val model = MainViewModel(application, account, InMemoryKeyStorage())
+        val model = MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true)
         model.setPendingVerification("owner@example.com")
         var opened = false
         var settled = false

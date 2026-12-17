@@ -61,7 +61,7 @@ class AuthPrefillTest {
 
     @Test
     fun theFormReopensWithTheSavedAddressAndAnEmptyPassword() {
-        viewModel = MainViewModel(application)
+        viewModel = MainViewModel(application, accountEnabled = true)
         assertEquals("fixture: the address is on disk before the screen is built", SAVED_EMAIL, viewModel.rememberedEmail.value)
         compose.setContent { MaterialTheme { AuthScreen(viewModel) } }
 

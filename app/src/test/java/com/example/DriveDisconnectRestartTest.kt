@@ -78,7 +78,7 @@ class DriveDisconnectRestartTest {
      * later test of the class.
      */
     private fun newViewModel(account: AccountService = FakeAccountService()): MainViewModel =
-        MainViewModel(application, account, InMemoryKeyStorage()).also { created += it }
+        MainViewModel(application, account, InMemoryKeyStorage(), accountEnabled = true, driveEnabled = true).also { created += it }
 
     @Before
     fun setUp() {
@@ -185,7 +185,7 @@ class DriveDisconnectRestartTest {
         // so without the stored decision gating the probe the card flips back to "connected".
         authPrefs.edit().putBoolean("drive_disconnected", true).commit()
         val viewModel = newViewModel()
-        compose.setContent { MaterialTheme { SettingsScreen(viewModel) } }
+        compose.setContent { MaterialTheme { SettingsScreen(viewModel, accountEnabled = true, driveEnabled = true) } }
 
         // Give a launched probe its full chance to reach Google and back. There is no passing state
         // to wait for here - with the fix nothing happens at all - so patience is plain wall-clock:
