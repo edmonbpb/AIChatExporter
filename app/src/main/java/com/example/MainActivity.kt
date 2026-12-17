@@ -372,6 +372,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
     val currentScreen by viewModel.currentScreen.collectAsState()
+    val usePersianDigits by viewModel.usePersianDigits.collectAsState()
     val activeSession by viewModel.activeSession.collectAsState()
     val exportState by viewModel.exportState.collectAsState()
     // Keyed to the session, not to a global flag: a new conversation starts un-exported.
