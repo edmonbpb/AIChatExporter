@@ -186,3 +186,52 @@ Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage
 PASS with `findings=0` (the new fixture is a captured artifact; if Stage 3 flags it as not
 UTF-8 or Persian-integrity issue, report the exact stage output instead of editing around it).
 Report the files changed and the Stage 3 result.
+
+---
+
+## Item 8C - DB write race in ProviderFlowEndToEndTest (Task 3 Step 1, agent 3)
+
+File you own:
+
+- `app/src/test/java/com/example/provider/ProviderFlowEndToEndTest.kt`
+
+The test `completeProviderKeyToInferenceFlow` around lines 470-486 awaits
+`!vm.distillationState.value.isRefining && currentResult contains the refined text`, then reads
+`db.distillationDao().getDistillationsForSessionSync(sessionId)` synchronously. `runRefineChat`
+writes the updated `AIDistillationEntity` to Room asynchronously, so the read can race the write
+and see `firstProv.operationId`.
+
+Fix:
+1. After the existing `awaitCondition { ... }` block (around line 471-474) and BEFORE reading
+   `storedAfterRefine`, add a second `awaitCondition` that waits until the Room row carries the
+   refined provenance id:
+
+```kotlin
+        awaitCondition {
+            db.distillationDao().getDistillationsForSessionSync(sessionId).singleOrNull()?.operationId ==
+                refinedProv.operationId
+        }
+```
+
+Note `refinedProv` is declared right after the existing await (`val refinedState =
+vm.distillationState.value; val refinedProv = refinedState.provenance; assertNotNull(refinedProv)`),
+so place the new awaitCondition AFTER the `refinedProv` assertions and BEFORE the
+`val storedAfterRefine = ...` line. Do not change any assertion, Persian string, or other test.
+
+**Compile fix (required):** `getDistillationsForSessionSync` is a `suspend fun`, and the
+`awaitCondition` predicate lambda is not suspend, so calling it directly fails compilation with
+"Suspension functions can only be called within coroutine body". Wrap the DAO call in `runBlocking`
+as `DistillationProvenanceTest.kt:192` already does:
+
+```kotlin
+        awaitCondition {
+            runBlocking { db.distillationDao().getDistillationsForSessionSync(sessionId) }
+                .singleOrNull()?.operationId == refinedProv.operationId
+        }
+```
+
+`kotlinx.coroutines.runBlocking` is already imported in this test file. Do not change
+`awaitCondition`'s signature or any other test.
+
+2. Run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1 -Stage 3` and
+   confirm PASS with `findings=0`. Report the edit and the result. Do not run gradlew.
