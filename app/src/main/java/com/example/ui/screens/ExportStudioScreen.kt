@@ -156,7 +156,7 @@ fun ExportStudioScreen(
                             )
                         )
                         Text(
-                            text = "تولید Word (.docx)، PDF، اسلایدهای ارائه (.pptx)، Markdown و JSON",
+                            text = "تولید Word (.docx)، PDF، اسلاید (.pptx)، HTML، EPUB، Markdown و JSON",
                             // Fixed dark banner behind it: stays light on every theme, so only the
                             // global font and scale apply here, not the base text colour.
                             style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFCBD5E1))

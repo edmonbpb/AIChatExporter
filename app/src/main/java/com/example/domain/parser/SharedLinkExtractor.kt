@@ -211,7 +211,7 @@ object SharedLinkExtractor {
         val cleanCandidateText = rawCandidateText?.let { cleanShareMarkdown(it) }
 
         if (rawCandidateLength > 0 && cleanCandidateText.isNullOrBlank()) {
-            diagnostics.add("پاک‌ساز، هر ${persian(rawCandidateLength)} کاراکار دریافتی را پوسته دانست و همه را حذف کرد؛ گفتگویی باقی نماند.")
+            diagnostics.add("پاک‌ساز، هر ${persian(rawCandidateLength)} کاراکتر دریافتی را پوسته دانست و همه را حذف کرد؛ گفتگویی باقی نماند.")
         }
 
         // Tier 5: AI structuring if text was extracted but formatting was irregular. A minimum length
@@ -220,7 +220,7 @@ object SharedLinkExtractor {
         if (rawCandidateLength > 0 && !cleanCandidateText.isNullOrBlank() && aiStructurer != null) {
             when {
                 cleanCandidateText.length < AI_STRUCTURING_MIN_CHARS -> diagnostics.add(
-                    "${layer(5)}: فقط ${persian(cleanCandidateText.length)} کاراکار پاک‌شده ماند (حداقل ${persian(AI_STRUCTURING_MIN_CHARS)})؛ برای جلوگیری از هزینهٔ بی‌دلیل API فراخوانی نشد."
+                    "${layer(5)}: فقط ${persian(cleanCandidateText.length)} کاراکتر پاک‌شده ماند (حداقل ${persian(AI_STRUCTURING_MIN_CHARS)})؛ برای جلوگیری از هزینهٔ بی‌دلیل API فراخوانی نشد."
                 )
                 !looksLikeConversation(cleanCandidateText) -> diagnostics.add(
                     "${layer(5)}: هیچ نشانهٔ گفتگو در متن نبود؛ پوستهٔ صفحه به هوش مصنوعی داده نشد."
@@ -708,7 +708,7 @@ object SharedLinkExtractor {
             if (cleanMarkdown.isBlank()) {
                 if (rawMarkdown.isNotBlank()) {
                     diagnostics.add(
-                        "${layer(2)}: پاک‌ساز هر ${persian(rawMarkdown.length)} کاراکار را پوسته دانست و حذف کرد؛ چیزی برای تجزیه نماند."
+                        "${layer(2)}: پاک‌ساز هر ${persian(rawMarkdown.length)} کاراکتر را پوسته دانست و حذف کرد؛ چیزی برای تجزیه نماند."
                     )
                 }
                 return null
@@ -719,7 +719,7 @@ object SharedLinkExtractor {
                 return parsed
             }
             diagnostics.add(
-                "${layer(2)}: ${persian(cleanMarkdown.length)} کاراکار ماند ولی هیچ نوبت گفتگو از آن ساخته نشد (نشانهٔ کاربر/مدل پیدا نشد)."
+                "${layer(2)}: ${persian(cleanMarkdown.length)} کاراکتر ماند ولی هیچ نوبت گفتگو از آن ساخته نشد (نشانهٔ کاربر/مدل پیدا نشد)."
             )
         } catch (e: Exception) {
             diagnostics.add("${layer(2)}: خطای تجزیه (${e.javaClass.simpleName}).")
