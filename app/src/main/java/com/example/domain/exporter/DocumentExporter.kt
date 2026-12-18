@@ -73,7 +73,11 @@ object DocumentExporter {
             val timestamp = exportTimestamp()
             val fileName = exportFileName(session, options, timestamp)
             val targetFile = File(docsDir, fileName)
-            val exportSession = withLocalImages(context, session)
+            val exportSession = if (options.format == ExportFormat.HTML || options.format == ExportFormat.EPUB) {
+                withLocalImages(context, session)
+            } else {
+                session
+            }
 
             when (options.format) {
                 ExportFormat.DOCX -> OpenXmlGenerator.generateRealDocx(targetFile, exportSession, distillationContent, options)
