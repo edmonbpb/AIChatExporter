@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg-gradient" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="50%" stop-color="#1E1B4B" />
+      <stop offset="100%" stop-color="#31104B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Gradient -->
+  <rect x="0" y="0" width="108" height="108" fill="url(#bg-gradient)" />
+
+  <!-- Subtle Glow Orb (#156366F1 -> opacity 0x15/255 ≈ 0.082) -->
+  <path d="M54,18 A36,36 0 0,1 90,54 A36,36 0 0,1 54,90 A36,36 0 0,1 18,54 A36,36 0 0,1 54,18 Z" fill="#6366F1" fill-opacity="0.082" />
+
+  <!-- Foreground Icon -->
+  <g>
+    <!-- Main Document Body -->
+    <path d="M34,26 L62,26 L74,38 L74,78 C74,81.3 71.3,84 68,84 L34,84 C30.7,84 28,81.3 28,78 L28,32 C28,28.7 30.7,26 34,26 Z" fill="#38BDF8" />
+    <!-- Folded Corner -->
+    <path d="M62,26 L74,38 L62,38 Z" fill="#0284C7" />
+    <!-- Code / Text Lines on Document -->
+    <path d="M36,44 L56,44 M36,52 L66,52 M36,60 L50,60" fill="none" stroke="#0F172A" stroke-width="3" stroke-linecap="round" />
+    <!-- Chat Bubble Badge Overlap -->
+    <path d="M52,58 L78,58 C81.3,58 84,60.7 84,64 L84,76 C84,79.3 81.3,82 78,82 L72,82 L66,88 L66,82 L52,82 C48.7,82 46,79.3 46,76 L46,64 C46,60.7 48.7,58 52,58 Z" fill="#6366F1" />
+    <!-- AI Spark / Star in bubble -->
+    <path d="M65,65 L66.5,69.5 L71,71 L66.5,72.5 L65,77 L63.5,72.5 L59,71 L63.5,69.5 Z" fill="#FBBF24" />
+    <!-- Sparkle Accent -->
+    <path d="M76,28 L77,31 L80,32 L77,33 L76,36 L75,33 L72,32 L75,31 Z" fill="#38BDF8" />
+  </g>
+</svg>
