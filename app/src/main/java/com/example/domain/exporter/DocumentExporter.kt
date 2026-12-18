@@ -125,14 +125,16 @@ object DocumentExporter {
     }
 
     /**
-     * Downloads attachments into the app's attachments directory so HTML and EPUB can embed them.
-     * Any failure inside leaves the original session untouched.
+     * Resolves shared-image pointers into fresh signed URLs first, then downloads attachments into
+     * the app's attachments directory so HTML and EPUB can embed them. Any failure inside leaves
+     * the original session untouched.
      */
     private fun withLocalImages(context: Context, session: ChatSession): ChatSession {
         if (session.messages.none { it.attachments.isNotEmpty() }) return session
         return runCatching {
+            val resolved = SharedImageAttachmentResolver(imageHttpClient).resolve(session)
             val store = AttachmentImageStore(File(context.filesDir, "attachments"))
-            store.update(session, ::fetchImage)
+            store.update(resolved, ::fetchImage)
         }.getOrElse { session }
     }
 
