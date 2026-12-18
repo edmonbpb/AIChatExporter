@@ -234,4 +234,92 @@ class ImageAssetResolverTest {
         assertNull(result)
         assertEquals(0, calls)
     }
+
+    // ---- shared-image pointers ----
+
+    @Test
+    fun sharedImagePointerBuildsAndParses() {
+        val pointer = ImageAssetResolver.chatGptSharedImagePointer(
+            "6b2446b6-5a14-83e9-aa57-c3cad3416d14",
+            "file_00000000fa6481f4ba52a0103b445a76"
+        )
+        assertEquals(
+            "shared-image://6b2446b6-5a14-83e9-aa57-c3cad3416d14/file_00000000fa6481f4ba52a0103b445a76",
+            pointer
+        )
+        assertEquals(
+            Pair("6b2446b6-5a14-83e9-aa57-c3cad3416d14", "file_00000000fa6481f4ba52a0103b445a76"),
+            ImageAssetResolver.chatGptSharedImageTarget(pointer)
+        )
+    }
+
+    @Test
+    fun sharedImagePointerRejectsInvalidIdsAndShapes() {
+        assertNull(ImageAssetResolver.chatGptSharedImagePointer(null, "file-AAA"))
+        assertNull(ImageAssetResolver.chatGptSharedImagePointer("abc_123", "file-AAA"))
+        assertNull(ImageAssetResolver.chatGptSharedImagePointer("abc-123", "bad file"))
+        assertNull(ImageAssetResolver.chatGptSharedImagePointer("abc-123", ""))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget(null))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget(""))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget("file-service://file-AAA"))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget("shared-image://abc-123"))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget("shared-image://abc-123/"))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget("shared-image://abc-123/file-AAA/extra"))
+        assertNull(ImageAssetResolver.chatGptSharedImageTarget("shared-image://abc_123/file-AAA"))
+        assertEquals(
+            "https://chatgpt.com/backend-anon/share/abc-123/file/file-AAA",
+            ImageAssetResolver.chatGptSharedImageResolveUrl("abc-123", "file-AAA")
+        )
+    }
+
+    @Test
+    fun directUrlRejectsSharedImagePointer() {
+        assertNull(
+            ImageAssetResolver.directUrl("shared-image://abc-123/file-AAA")
+        )
+    }
+
+    @Test
+    fun resolveDownloadUrlResolvesSharedImagePointerThroughShareEndpoint() {
+        var seenEndpoint: String? = null
+        val expectedEndpoint = ImageAssetResolver.chatGptSharedImageResolveUrl(
+            "6b2446b6-5a14-83e9-aa57-c3cad3416d14",
+            "file_00000000fa6481f4ba52a0103b445a76"
+        )
+        val result = ImageAssetResolver.resolveDownloadUrl(
+            platform = PlatformPreset.CHATGPT,
+            remoteUrl = "shared-image://6b2446b6-5a14-83e9-aa57-c3cad3416d14/file_00000000fa6481f4ba52a0103b445a76",
+            shareUrl = "https://chatgpt.com/share/other-123",
+            fetchJson = { endpoint ->
+                seenEndpoint = endpoint
+                "{\"status\":\"success\",\"download_url\":\"https://sdm.example.com/a.webp\"}"
+            }
+        )
+        assertEquals("https://sdm.example.com/a.webp", result)
+        assertEquals(expectedEndpoint, seenEndpoint)
+    }
+
+    @Test
+    fun resolveDownloadUrlReturnsNullWhenSharedImageJsonHasNoDownloadUrl() {
+        var calls = 0
+        val result = ImageAssetResolver.resolveDownloadUrl(
+            platform = PlatformPreset.CHATGPT,
+            remoteUrl = "shared-image://abc-123/file-AAA",
+            shareUrl = "https://chatgpt.com/share/abc-123",
+            fetchJson = { _ ->
+                calls += 1
+                "{\"status\":\"error\"}"
+            }
+        )
+        assertNull(result)
+        assertEquals(1, calls)
+        assertNull(
+            ImageAssetResolver.resolveDownloadUrl(
+                platform = PlatformPreset.CLAUDE,
+                remoteUrl = "shared-image://abc-123/file-AAA",
+                shareUrl = "https://chatgpt.com/share/abc-123",
+                fetchJson = { _ -> "{\"download_url\":\"https://sdm.example.com/a.webp\"}" }
+            )
+        )
+    }
 }

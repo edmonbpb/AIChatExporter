@@ -127,8 +127,9 @@ internal object ChatGptStreamDecoder {
                 val chosen = markdown.takeIf { it.isNotBlank() } ?: fallbackMarkdown
                 htmlUnescape(chosen)
             }
+            val attachments = octaneImageAttachments(frame)
             val content = body.trim()
-            if (content.isBlank()) {
+            if (content.isBlank() && attachments.isEmpty()) {
                 // A visible assistant row whose text could not be carried is a real loss, not chrome.
                 if (role == "assistant") rejectedTurns++
                 continue
@@ -136,7 +137,8 @@ internal object ChatGptStreamDecoder {
             turns.add(
                 ExtractedTurn(
                     role = if (role == "assistant") MessageRole.ASSISTANT else MessageRole.USER,
-                    content = content
+                    content = content,
+                    attachments = attachments
                 )
             )
         }
@@ -148,6 +150,35 @@ internal object ChatGptStreamDecoder {
             modelSlug = null,
             rejectedTurns = rejectedTurns
         )
+    }
+
+    /**
+     * Pictures carried by an Octane row: `frame.fileAttachments[]` entries whose `kind` is `image`
+     * and whose `sharedImage` names both the public share and the file. Each becomes a pending
+     * `shared-image://` pointer that ImageAssetResolver later resolves through the share file endpoint.
+     */
+    private fun octaneImageAttachments(frame: JSONObject): List<ChatImageAttachment> {
+        val items = frame.optJSONArray("fileAttachments") ?: return emptyList()
+        val attachments = mutableListOf<ChatImageAttachment>()
+        val seen = hashSetOf<String>()
+        for (i in 0 until items.length()) {
+            val item = items.opt(i) as? JSONObject ?: continue
+            if (!text(item.opt("kind")).orEmpty().equals("image", ignoreCase = true)) continue
+            val shared = item.optJSONObject("sharedImage") ?: continue
+            val pointer = ImageAssetResolver.chatGptSharedImagePointer(
+                text(shared.opt("publicShareId")),
+                text(shared.opt("fileId"))
+            ) ?: continue
+            if (!seen.add(pointer)) continue
+            attachments.add(
+                ChatImageAttachment(
+                    remoteUrl = pointer,
+                    altText = text(item.opt("name")).orEmpty(),
+                    status = ImageAttachmentStatus.PENDING
+                )
+            )
+        }
+        return attachments
     }
 
     private fun htmlUnescape(value: String): String =
