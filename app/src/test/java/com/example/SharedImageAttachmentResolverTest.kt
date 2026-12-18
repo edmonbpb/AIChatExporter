@@ -308,6 +308,44 @@ class SharedImageAttachmentResolverTest {
         }
     }
 
+    @Test
+    fun resolve_keepsPointerWhenJsonBodyExceedsResponseCap() {
+        val oversizedJson =
+            "{\"status\":\"success\",\"download_url\":\"$SIGNED_URL\",\"pad\":\"" +
+                "a".repeat(200_000) + "\"}"
+        val session = ChatSession(
+            id = "s6",
+            title = "t",
+            platform = PlatformPreset.CHATGPT,
+            modelName = "ChatGPT",
+            messages = listOf(
+                ChatMessage(
+                    id = "m1",
+                    role = MessageRole.USER,
+                    content = "",
+                    attachments = listOf(
+                        attachment("a1", POINTER)
+                    )
+                )
+            )
+        )
+
+        val (server, _) = startServer(
+            mapOf(
+                FILE_ID to (200 to oversizedJson)
+            )
+        )
+        try {
+            val out = SharedImageAttachmentResolver(client(server.address.port)).resolve(session)
+
+            val attachment = out.messages.single().attachments.single()
+            assertEquals(POINTER, attachment.remoteUrl)
+            assertEquals(ImageAttachmentStatus.PENDING, attachment.status)
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private companion object {
         const val SHARE_ID = "6b2446b6-5a14-83e9-aa57-c3cad3416d14"
         const val FILE_ID = "file_00000000fa6481f4ba52a0103b445a76"
