@@ -62,3 +62,8 @@ verify_settings.png
 verify_signup_tab.png
 verify_workspace.png
 workspace_screen.png
+
+# --- local release signing secrets: never commit ---
+/release-signing/
+*.jks
+*.keystore
