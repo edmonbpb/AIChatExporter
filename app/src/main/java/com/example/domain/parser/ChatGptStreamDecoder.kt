@@ -191,18 +191,21 @@ internal object ChatGptStreamDecoder {
 
     /**
      * Chunks are merged turn by turn: the same turn rendered twice is carried once, in the order it
-     * first appeared. The title and model come from the chunk that held the most turns, and every
-     * measured drop is summed so a refusal in any chunk still reaches the banner.
+     * first appeared. The attachment pointers are part of the turn identity too, because an
+     * image-only turn has empty content and two different pictures must not collapse into one. The
+     * title and model come from the chunk that held the most turns, and every measured drop is
+     * summed so a refusal in any chunk still reaches the banner.
      */
-    private fun merge(payloads: List<SharedConversationPayload>): SharedConversationPayload? {
+    internal fun merge(payloads: List<SharedConversationPayload>): SharedConversationPayload? {
         if (payloads.isEmpty()) return null
         if (payloads.size == 1) return payloads.first()
 
         val turns = mutableListOf<ExtractedTurn>()
-        val seen = HashSet<Pair<MessageRole, String>>()
+        val seen = HashSet<Triple<MessageRole, String, List<String?>>>()
         payloads.forEach { payload ->
             payload.turns.forEach { turn ->
-                if (seen.add(turn.role to turn.content)) turns += turn
+                val key = Triple(turn.role, turn.content, turn.attachments.map { it.remoteUrl })
+                if (seen.add(key)) turns += turn
             }
         }
         val best = payloads.maxByOrNull { it.turns.size } ?: payloads.first()

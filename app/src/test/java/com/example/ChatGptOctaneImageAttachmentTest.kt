@@ -60,4 +60,36 @@ class ChatGptOctaneImageAttachmentTest {
         assertEquals(2, payload.turns.size)
         assertEquals(1, payload.turns[0].attachments.size)
     }
+
+    @Test
+    fun mergeKeepsDistinctImageOnlyTurnsAndCollapsesTrueDuplicates() {
+        val firstChunk = """{"rows":[
+            {"frame":{"role":"user","text":"","fileAttachments":[
+                {"kind":"image","name":"a","sharedImage":{"fileId":"file_ONE","publicShareId":"share-1"}}
+            ]}},
+            {"frame":{"role":"assistant"},"source":{"markdown":"answer one"}}
+        ]}"""
+        val secondChunk = """{"rows":[
+            {"frame":{"role":"user","text":"","fileAttachments":[
+                {"kind":"image","name":"b","sharedImage":{"fileId":"file_TWO","publicShareId":"share-1"}}
+            ]}},
+            {"frame":{"role":"assistant"},"source":{"markdown":"answer two"}}
+        ]}"""
+        val first = requireNotNull(ChatGptStreamDecoder.decodeOctaneJson(firstChunk, "first"))
+        val second = requireNotNull(ChatGptStreamDecoder.decodeOctaneJson(secondChunk, "second"))
+        val merged = requireNotNull(ChatGptStreamDecoder.merge(listOf(first, second)))
+
+        val imageTurns = merged.turns.filter { it.role == MessageRole.USER }
+        assertEquals(2, imageTurns.size)
+        assertEquals(
+            listOf("shared-image://share-1/file_ONE", "shared-image://share-1/file_TWO"),
+            imageTurns.map { it.attachments.single().remoteUrl }
+        )
+
+        // The exact same image-only turn repeated across chunks is still a duplicate.
+        val repeated = requireNotNull(ChatGptStreamDecoder.merge(listOf(first, first)))
+        val repeatedImageTurns = repeated.turns.filter { it.role == MessageRole.USER }
+        assertEquals(1, repeatedImageTurns.size)
+        assertEquals("shared-image://share-1/file_ONE", repeatedImageTurns.single().attachments.single().remoteUrl)
+    }
 }
