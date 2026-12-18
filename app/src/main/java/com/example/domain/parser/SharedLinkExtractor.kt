@@ -10,10 +10,6 @@ import com.example.domain.bidi.BidiEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -36,27 +32,6 @@ object SharedLinkExtractor {
         // shared by them on purpose.
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
-
-    private const val BROWSER_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-
-    /**
-     * Minimal in-memory cookie jar: ChatGPT sets `oai-did` on the share page response and the
-     * shared-image lookup endpoint refuses requests that do not carry that cookie back.
-     */
-    private class MemoryCookieJar : CookieJar {
-        private val cookies = mutableListOf<Cookie>()
-
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            this.cookies.removeAll { old ->
-                cookies.any { it.name == old.name && it.domain == old.domain && it.path == old.path }
-            }
-            this.cookies.addAll(cookies)
-        }
-
-        override fun loadForRequest(url: HttpUrl): List<Cookie> =
-            cookies.filter { it.matches(url) }
-    }
 
     /**
      * Optional key for the reading engine (`r.jina.ai`) that renders a client-side share page into
@@ -143,11 +118,6 @@ object SharedLinkExtractor {
 
         val platform = detectPlatformFromUrl(cleanUrl)
 
-        // Share pages hand out an `oai-did` cookie that the shared-image lookup endpoint requires; a
-        // private jar on a copy of the client keeps that cookie between the page fetch and the lookup.
-        val cookieJar = MemoryCookieJar()
-        val sessionClient = httpClient.newBuilder().cookieJar(cookieJar).build()
-
         // What each tier really got back (HTTP code, byte count, failure class). Silent nulls are what
         // made the old failure card an unverifiable claim: this list is pushed live through onProgress
         // AND appended verbatim to the terminal failure message, so the error card says which tier
@@ -156,7 +126,7 @@ object SharedLinkExtractor {
 
         // Tier 1: Direct HTTP fetch with rich Chrome headers
         onProgress?.invoke("در حال برقراری ارتباط با سرور ${platform.displayName}...")
-        val directOutcome = tryDirectFetch(cleanUrl, 1, onProgress, sessionClient)
+        val directOutcome = tryDirectFetch(cleanUrl, 1, onProgress, httpClient)
         diagnostics.add(progressLineFor(1, directOutcome))
         val directHtml = directOutcome.body
 
@@ -169,13 +139,13 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl, sessionClient, cookieJar))
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
         // Tier 2: Headless reader proxy (Jina Reader) which renders JS and bypasses Cloudflare Turnstile
         onProgress?.invoke("بارگیری امن محتوا از طریق موتور هوشمند رندر...")
-        val jinaOutcome = tryFetchJinaReader(cleanUrl, 2, onProgress, sessionClient)
+        val jinaOutcome = tryFetchJinaReader(cleanUrl, 2, onProgress, httpClient)
         diagnostics.add(progressLineFor(2, jinaOutcome))
         val jinaMarkdown = jinaOutcome.body
         if (!jinaMarkdown.isNullOrBlank()) {
@@ -187,13 +157,13 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl, sessionClient, cookieJar))
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
         // Tier 3: Secondary open web proxy
         onProgress?.invoke("تلاش با اتصال پشتیبان...")
-        val fallbackOutcome = tryFetchAllOrigins(cleanUrl, 3, onProgress, sessionClient)
+        val fallbackOutcome = tryFetchAllOrigins(cleanUrl, 3, onProgress, httpClient)
         diagnostics.add(progressLineFor(3, fallbackOutcome))
         val fallbackHtml = fallbackOutcome.body
         if (!fallbackHtml.isNullOrBlank()) {
@@ -204,7 +174,7 @@ object SharedLinkExtractor {
             val session = parsed?.takeIf { usable(it) }
             if (session != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl, sessionClient, cookieJar))
+                return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
             }
         }
 
@@ -223,7 +193,7 @@ object SharedLinkExtractor {
             val capturedSession = acceptCapturedPage(captureMessage, platform, cleanUrl)
             if (capturedSession != null) {
                 onProgress?.invoke("تکمیل و نهایی‌سازی...")
-                return@withContext Result.success(safeResolveSessionImages(capturedSession, platform, cleanUrl, sessionClient, cookieJar))
+                return@withContext Result.success(safeResolveSessionImages(capturedSession, platform, cleanUrl))
             }
             if (captureMessage != null) {
                 diagnostics.add("${layer(4)}: نمایش داخلی صفحه هیچ گفتگویی برنگرداند.")
@@ -263,7 +233,7 @@ object SharedLinkExtractor {
                     }
                     val session = parsed?.takeIf { usable(it) }
                     if (session != null) {
-                        return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl, sessionClient, cookieJar))
+                        return@withContext Result.success(safeResolveSessionImages(session, platform, cleanUrl))
                     }
                 }
             }
@@ -325,37 +295,24 @@ object SharedLinkExtractor {
     private fun safeResolveSessionImages(
         session: ChatSession,
         platform: PlatformPreset,
-        cleanUrl: String,
-        httpClient: OkHttpClient,
-        cookieJar: CookieJar
+        cleanUrl: String
     ): ChatSession = runCatching {
-        resolveSessionImages(session, platform, cleanUrl, httpClient, cookieJar)
+        resolveSessionImages(session, platform, cleanUrl)
     }.getOrDefault(session)
 
     private fun resolveSessionImages(
         session: ChatSession,
         platform: PlatformPreset,
-        cleanUrl: String,
-        httpClient: OkHttpClient,
-        cookieJar: CookieJar
+        cleanUrl: String
     ): ChatSession {
         val hasPendingNonDirect = session.messages.any { message ->
             message.attachments.any { attachment ->
                 attachment.status == ImageAttachmentStatus.PENDING &&
-                    ImageAssetResolver.directUrl(attachment.remoteUrl) == null
+                    ImageAssetResolver.directUrl(attachment.remoteUrl) == null &&
+                    ImageAssetResolver.chatGptSharedImageTarget(attachment.remoteUrl) == null
             }
         }
         if (!hasPendingNonDirect) return session
-
-        val hasPendingSharedImage = session.messages.any { message ->
-            message.attachments.any { attachment ->
-                attachment.status == ImageAttachmentStatus.PENDING &&
-                    ImageAssetResolver.chatGptSharedImageTarget(attachment.remoteUrl) != null
-            }
-        }
-        if (hasPendingSharedImage && platform == PlatformPreset.CHATGPT) {
-            seedShareCookies(cleanUrl, httpClient, cookieJar)
-        }
 
         val resolvedByRemoteUrl = HashMap<String, String?>()
         val messages = session.messages.map { message ->
@@ -364,7 +321,8 @@ object SharedLinkExtractor {
             } else {
                 val attachments = message.attachments.map { attachment ->
                     if (attachment.status != ImageAttachmentStatus.PENDING ||
-                        ImageAssetResolver.directUrl(attachment.remoteUrl) != null
+                        ImageAssetResolver.directUrl(attachment.remoteUrl) != null ||
+                        ImageAssetResolver.chatGptSharedImageTarget(attachment.remoteUrl) != null
                     ) {
                         attachment
                     } else {
@@ -378,7 +336,7 @@ object SharedLinkExtractor {
                                 platform = platform,
                                 remoteUrl = key,
                                 shareUrl = cleanUrl
-                            ) { endpoint -> getText(endpoint, httpClient) }
+                            ) { endpoint -> getText(endpoint) }
                             resolvedByRemoteUrl[key] = value
                             value
                         }
@@ -395,33 +353,12 @@ object SharedLinkExtractor {
         return session.copy(messages = messages)
     }
 
-    /**
-     * Loads the public share page once so its `oai-did` cookie lands in [cookieJar]; the anonymous
-     * shared-image endpoint answers 404 without it. Any failure is ignored - the attachment simply
-     * stays unresolved and turns FAILED.
-     */
-    private fun seedShareCookies(url: String, httpClient: OkHttpClient, cookieJar: CookieJar) {
-        val shareUrl = runCatching { url.toHttpUrlOrNull() }.getOrNull() ?: return
-        if (cookieJar.loadForRequest(shareUrl).any { it.name == "oai-did" }) return
-        runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", BROWSER_USER_AGENT)
-                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("Accept-Language", "fa,en-US;q=0.9,en;q=0.8")
-                .build()
-            httpClient.newCall(request).execute().use { response -> response.body?.string() }
-        }
-    }
-
-    private fun getText(url: String, httpClient: OkHttpClient): String? {
+    private fun getText(url: String): String? {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", BROWSER_USER_AGENT)
-                .header("Accept", "application/json")
                 .build()
-            httpClient.newCall(request).execute().use { response ->
+            defaultHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     null
                 } else {
