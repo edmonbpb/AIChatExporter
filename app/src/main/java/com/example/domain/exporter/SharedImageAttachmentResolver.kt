@@ -16,8 +16,7 @@ import okhttp3.Request
  * here keeps saved sessions and restored drafts exportable long after the share was imported.
  */
 class SharedImageAttachmentResolver(
-    private val httpClient: OkHttpClient,
-    private val cookieJar: CookieJar = MemoryCookieJar()
+    private val httpClient: OkHttpClient
 ) {
 
     fun resolve(session: ChatSession): ChatSession {
@@ -29,7 +28,7 @@ class SharedImageAttachmentResolver(
         }
         if (!hasSharedPointers) return session
 
-        val sessionClient = httpClient.newBuilder().cookieJar(cookieJar).build()
+        val sessionClient = httpClient.newBuilder().cookieJar(MemoryCookieJar()).build()
         val seededShares = HashSet<String>()
         val resolvedByPointer = HashMap<String, String?>()
 
@@ -84,7 +83,9 @@ class SharedImageAttachmentResolver(
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "fa,en-US;q=0.9,en;q=0.8")
                 .build()
-            httpClient.newCall(request).execute().use { response -> response.body?.string() }
+            // BridgeInterceptor stores Set-Cookie into the jar as soon as the response arrives;
+            // the HTML body itself is unused, so close the response without buffering it.
+            httpClient.newCall(request).execute().use { }
         }
     }
 
@@ -98,7 +99,19 @@ class SharedImageAttachmentResolver(
             if (!response.isSuccessful) {
                 null
             } else {
-                response.body?.string()
+                val body = response.body ?: return@use null
+                val reader = body.charStream()
+                val builder = StringBuilder()
+                val buffer = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val read = reader.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_JSON_RESPONSE_CHARS) return@use null
+                    builder.append(buffer, 0, read)
+                }
+                builder.toString()
             }
         }
     } catch (_: Exception) {
@@ -120,6 +133,8 @@ class SharedImageAttachmentResolver(
     }
 
     private companion object {
+        /** Upper bound on the ChatGPT file-resolve JSON body read by [fetchJson]. */
+        const val MAX_JSON_RESPONSE_CHARS = 100_000
         const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
