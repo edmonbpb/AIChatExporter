@@ -45,8 +45,8 @@
 - feature graphic با ابعاد ۱۰۲۴×۵۰۰ کپی شد.
 - کامیت: `5bdaba5`
 - دو یافتهٔ جزئی ظاهری:
-  - (الف) نام نمایشی ناقص حساب در سربرگ اسکرین‌شات‌ها به‌صورت بریده دیده می‌شود.
-  - (ب) چیپ روی feature graphic عبارت «شش قالب» (۶ قالب) را نشان می‌دهد، درحالی‌که v1.0 هشت قالب دارد — ناقص است، نه نادرست.
+  - (الف) عنوان مکالمه در سربرگ اسکرین‌شات‌ها به‌صورت بریده دیده می‌شود.
+  - (ب) چیپ روی feature graphic قبلاً عبارت «شش قالب» را نشان می‌داد؛ در بازنگری `2026-12-19` به «هشت قالب» همراه با فهرست کامل (شامل EPUB و TXT) و برچسب «ذخیرهٔ محلی» به‌روزرسانی شد.
 
 ### Task 6 — تست‌های instrumented
 - **اجرا شد و موفق بود** روی `R58X30GS9QJ` (`SM-A155F` — Android 16) در تاریخ ۲۰۲۶-۱۲-۱۹:
@@ -74,7 +74,7 @@
 
 - `https://edmonbpb.github.io/privacy.html` → HTTP 200، ۱۳٬۵۸۱ بایت، **بایت‌به‌بایت یکسان** با فایل کانونی `docs/privacy-policy.html` (SHA-256 `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`): فارسی RTL، `sbedmon1@gmail.com` قابل مشاهده، `USE_BIOMETRIC` و `oaiusercontent.com` موجود، `drive.file` غایب. بیلد GitHub Pages `04d751c` با وضعیت `built` (2026-12-19T15:38:07Z).
 - همچنین زنده‌اند: `https://edmonbpb.github.io/terms.html` (۹٬۷۹۸ بایت، HTTP 200) و صفحهٔ فرود `https://edmonbpb.github.io/` (۳٬۰۲۵ بایت، HTTP 200، بند قدیمی Google Drive حذف شده است).
-- لینک‌های ظاهری باقی‌ماندهٔ شناخته‌شده (مسدودکننده نیستند): `terms.html` به‌صورت داخلی به `privacy-policy.html` (۴۰۴) لینک می‌دهد به‌جای `privacy.html`؛ چیپ روی feature graphic عبارت «شش قالب» را نشان می‌دهد درحالی‌که v1.0 هشت قالب دارد؛ سربرگ اسکرین‌شات‌ها قطعهٔ بریدهٔ نام نمایشی حساب را نشان می‌دهد.
+- اصلاحات نهایی انجام‌شده (۲۰۲۶-۱۲-۱۹): دو لینک داخلی `privacy-policy.html` در `terms.html` به `privacy.html` تغییر یافت و روی `edmonbpb.github.io` منتشر شد؛ کاور `store-listing/feature-graphic-1024x500.png` با «هشت قالب» (شامل EPUB و TXT) و برچسب دقیق «ذخیرهٔ محلی» بازتولید شد. نکتهٔ ظاهری باقی‌مانده: عنوان مکالمه در سربرگ اسکرین‌شات‌ها بریده دیده می‌شود.
 
 ## مسدودکننده‌ها — چک‌لیست
 
@@ -85,14 +85,14 @@
 ## بهبودهای دستی اختیاری پیش از آپلود در فروشگاه
 - تست لینک زندهٔ اشتراک‌گذاری ChatGPT (بازبینی دستی خروجی همراه با تصویر)
 - تست `ACTION_SEND` در حالت قفل‌شده با PIN
-- اصلاح لینک داخلی `terms.html` (به‌جای `privacy.html` به `privacy-policy.html` لینک می‌دهد و ۴۰۴ می‌شود)
-- به‌روزرسانی چیپ «شش قالب» روی feature graphic (v1.0 هشت قالب دارد)
-- بازضبط سربرگ اسکرین‌شات‌ها که قطعهٔ بریدهٔ نام نمایشی حساب را نشان می‌دهد
+- [x] اصلاح لینک داخلی `terms.html` (`privacy-policy.html` → `privacy.html`) و انتشار مجدد روی `edmonbpb.github.io`
+- [x] به‌روزرسانی کاور `store-listing/feature-graphic-1024x500.png` به «هشت قالب» (شامل EPUB و TXT)
+- بازضبط اختیاری اسکرین‌شات‌ها بدون عنوان مکالمهٔ بریده در سربرگ و بدون آیکون چراغ‌قوه در نوار وضعیت
 
 ## حکم نهایی
 
-**GO** — all 8 tasks complete with measured evidence (Tasks 1–5 code/binary/store; Task 6: 29/29 instrumented tests on `R58X30GS9QJ`; Task 7: clean signed-APK install + E2E core scenarios PASS, 0 crashes/ANRs; Task 8: privacy URL live + encrypted off-machine key backup). Remaining items are optional/manual polish only (PIN-locked `ACTION_SEND` manual check, live ChatGPT share-link manual import, `terms.html` internal link fix, feature-graphic «شش قالب» chip, screenshot header display-name recapture).
+**GO** — all 8 tasks complete with measured evidence (Tasks 1–5 code/binary/store; Task 6: 29/29 instrumented tests on `R58X30GS9QJ`; Task 7: clean signed-APK install + E2E core scenarios PASS, 0 crashes/ANRs; Task 8: privacy URL live + encrypted off-machine key backup). Remaining items are optional/manual polish only (PIN-locked `ACTION_SEND` manual check, live ChatGPT share-link manual import, and optional screenshot recapture without the truncated conversation title / Flashlight icon).
 
-به فارسی: **GO** — هر ۸ تسک با شواهد اندازه‌گیری‌شده کامل است (تسک‌های ۱ تا ۵ کد/باینری/فروشگاه؛ تسک ۶: ۲۹ از ۲۹ تست instrumented روی `R58X30GS9QJ`؛ تسک ۷: نصب تمیز APK امضاشده + سناریوهای اصلی E2E موفق، ۰ کرش/ANR؛ تسک ۸: URL حریم خصوصی زنده + بکاپ رمزنگاری‌شدهٔ خارج از ماشین کلید). موارد باقی‌مانده فقط پرداخت اختیاری/دستی‌اند (بررسی دستی `ACTION_SEND` در حالت قفل با PIN، ایمپورت دستی لینک اشتراک زندهٔ ChatGPT، اصلاح لینک داخلی `terms.html`، چیپ «شش قالب» روی feature graphic، و بازضبط سربرگ اسکرین‌شات‌ها با نام نمایشی حساب).
+به فارسی: **GO** — هر ۸ تسک با شواهد اندازه‌گیری‌شده کامل است (تسک‌های ۱ تا ۵ کد/باینری/فروشگاه؛ تسک ۶: ۲۹ از ۲۹ تست instrumented روی `R58X30GS9QJ`؛ تسک ۷: نصب تمیز APK امضاشده + سناریوهای اصلی E2E موفق، ۰ کرش/ANR؛ تسک ۸: URL حریم خصوصی زنده + بکاپ رمزنگاری‌شدهٔ خارج از ماشین کلید). موارد باقی‌مانده فقط پرداخت اختیاری/دستی‌اند (بررسی دستی `ACTION_SEND` در حالت قفل با PIN، ایمپورت دستی لینک اشتراک زندهٔ ChatGPT، و بازضبط اختیاری اسکرین‌شات‌ها بدون عنوان مکالمهٔ بریده و آیکون چراغ‌قوه).
 
 </div>
