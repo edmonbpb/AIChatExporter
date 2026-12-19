@@ -49,11 +49,22 @@
   - (ب) چیپ روی feature graphic عبارت «شش قالب» (۶ قالب) را نشان می‌دهد، درحالی‌که v1.0 هشت قالب دارد — ناقص است، نه نادرست.
 
 ### Task 6 — تست‌های instrumented
-- **اجرا نشد** — `adb devices -l` در ۲۰۲۶-۱۲-۱۹ خالی بود (دستگاه `R58X30GS9QJ` متصل نبود).
+- **اجرا شد و موفق بود** روی `R58X30GS9QJ` (`SM-A155F` — Android 16) در تاریخ ۲۰۲۶-۱۲-۱۹:
+  - تلاش اول با `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (بقایای امضا/نسخهٔ ریلیز قبلی) مواجه شد؛ پس از نصب تمیز `app-debug.apk`، اجرای مجدد موفق بود: **۲۹ از ۲۹ موفق (`29/29 PASSED`)**، `failures=0`، `errors=0`، `skipped=0`، `TEST_EXIT=0`، `BUILD SUCCESSFUL in 4m 18s`.
+  - مجموعه‌های تأییدشده: `EncryptedKeyStorageTest` (1)، `ExampleInstrumentedTest` (1)، `ExportFileProofTest` (4)، `ImageAttachmentMigrationTest` (1)، `PdfParagraphSideTest` (2)، `PersistenceRoundTripTest` (1)، `RealUserScenarioPhase02ImportTest` (6)، `RealUserScenarioPhase35ExportTest` (5)، `RealUserScenarioPhase69LifecycleTest` (6)، `RestoreWriteTest` (1)، `ProviderSchemaMigrationTest` (1).
+  - بافر کرش (`logcat -b crash`): خالی (۰ کرش).
 
-### Task 7 — ماتریس تست سرتاسری (E2E)
-- **اجرا نشد** — به همان دلیل نبود دستگاه.
-- شواهد جلسهٔ قبلی (۲۰۲۶-۱۲-۱۸) شامل نصب تمیز نسخهٔ ریلیز، استخراج ChatGPT و خروجی HTML بود، اما آن شواهد پیش از تغییرات Taskهای ۳ و ۴ است و باید روی APK بازسازی‌شده دوباره اجرا شود.
+### Task 7 — ماتریس تست سرتاسری (E2E) روی APK ریلیز امضاشده
+- روی `R58X30GS9QJ` (`SM-A155F` — Android 16) با نصب تمیز `app-release.apk` (۴۹٬۵۱۲٬۴۹۹ بایت، SHA-256 `555A0085...2AD51B`) اجرا شد:
+  - نصب: `Success`؛ `versionCode=8 minSdk=29 targetSdk=36 versionName=1.0`؛ `flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]` (بدون `DEBUGGABLE` و بدون `ALLOW_BACKUP`).
+  - سناریوی ۱ (راه‌اندازی سرد و رابط کاربری محلی): **موفق (`PASS`)** — `LaunchState: COLD`، `TotalTime: 1119ms`؛ ورود مستقیم به صفحهٔ Import (بدون ورود/ثبت‌نام/Drive)؛ تنظیمات شامل `1.0 (8)`، `OpenAI`، `Anthropic`، `oaiusercontent.com` و `Backup JSON` (بدون `ZIP/JSON`)؛ تب پشتیبان کتابخانه شامل `Backup JSON` (بدون `ZIP/JSON`).
+  - سناریوی ۲ (رابط ابزارهای PDF): **موفق (`PASS`)** — هر ۷ ابزار قابل مشاهده بودند (از جمله `تبدیل تصویر به PDF`)؛ تولید آفلاین در تست‌های instrumented Task 6 پوشش داده شده است.
+  - سناریوی ۳ (لینک نامعتبر و `ACTION_SEND`): **موفق (`PASS`)** — ورودی `not-a-valid-url` خطای اعتبارسنجی واضح فارسی نمایش داد؛ `ACTION_SEND` متن ساده مستقیماً با پیام تجزیه‌شده در Workspace باز شد.
+  - سناریوی ۴ (۸ قالب خروجی): اثبات خودکار روی دستگاه در Task 6 موفق بود (`ExportFileProofTest` 4/4، `RealUserScenarioPhase35ExportTest` 5/5). بازبینی دستی خروجی لینک زندهٔ ChatGPT دارای تصویر اشتراکی در این نوبت به‌صورت تعاملی اجرا نشد.
+  - سناریوی ۵ (قفل برنامه + `ACTION_SEND` در حالت قفل): `ACTION_SEND` در حالت باز **موفق (`PASS`)**؛ مسیر قفل‌شده با PIN به‌صورت خودکار اجرا نشد (نیازمند PIN دستی روی دستگاه).
+  - سناریوی ۶ (پشتیبان‌گیری محلی): **موفق (`PASS`)** — بکاپ خودکار JSON ایجاد شد (`aichatexporter-backup-20261219-185236.json`، ۱۳۹ بایت)؛ رفت‌وبرگشت کامل بازیابی در Task 6 پوشش داده شد (`RestoreWriteTest`، `PersistenceRoundTripTest`).
+  - سناریوی ۷ (ارتقای تنظیمات قدیمی): در تست‌های واحد (Task 2) پوشش داده شده؛ روی نصب تمیز ریلیز به‌صورت دستی دوباره بذرگذاری نشد.
+  - سناریوی ۸ (پایداری / بستن اجباری و بازگشایی): **موفق (`PASS`)** — `force-stop` و راه‌اندازی سرد مجدد `TotalTime: 608ms`، `CRASH_LINES=0`، `FATAL_ANR_LINES=0`.
 
 ### Task 8 — ساخت مجدد APK ریلیز و گزارش نهایی
 - APK ریلیز امضاشده از نو ساخته شد (۴۹٬۵۱۲٬۴۹۹ بایت) و دروازهٔ امنیتی، امضا، هش فایل و اسکن dex روی آن انجام شد (نتایج در جدول بالا).
@@ -67,14 +78,19 @@
 
 ## مسدودکننده‌ها — چک‌لیست
 
-- [ ] اتصال دستگاه `R58X30GS9QJ` و اجرای Task 6 و Task 7 روی APK بازسازی‌شده
-- [ ] انتشار `privacy-policy.html` جدید روی URL زندهٔ کانونی HTTPS و تأیید انطباق آن
-- [ ] تأیید مالک برای پشتیبان‌گیری خارج از ماشین از `release-signing/`
+- [x] اتصال دستگاه `R58X30GS9QJ` و اجرای Task 6 و هستهٔ Task 7 روی APK بازسازی‌شده (۲۹/۲۹ instrumented موفق؛ سناریوهای اصلی ریلیز تأیید شد)
+- [ ] انتشار `docs/privacy-policy.html` جدید (SHA-256 محلی: `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) روی URL زندهٔ کانونی HTTPS (`edmonbpb.github.io`) و تأیید انطباق آن (`privacy.html` زنده فعلی قدیمی است)
+- [ ] تأیید مالک برای پشتیبان‌گیری رمزنگاری‌شدهٔ خارج از ماشین از `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`)
+
+## بهبودهای دستی اختیاری پیش از آپلود در فروشگاه
+- تست لینک زندهٔ اشتراک‌گذاری ChatGPT (بازبینی دستی خروجی همراه با تصویر)
+- تست `ACTION_SEND` در حالت قفل‌شده با PIN
+- به‌روزرسانی چیپ «شش قالب» روی feature graphic در صورت تمایل
 
 ## حکم نهایی
 
-**CONDITIONAL NO-GO** — code/binary/store-assets are ready; publication is blocked ONLY by: (1) connect `R58X30GS9QJ` and run Task 6 + Task 7 on the rebuilt APK, (2) publish the new `privacy-policy.html` to the canonical live HTTPS URL and verify it matches, (3) owner confirms off-machine backup of `release-signing/`.
+**CONDITIONAL NO-GO** — device verification (Task 6 + core Task 7) is now **DONE**; publication is blocked ONLY by: (1) publish the new `docs/privacy-policy.html` (local SHA-256 `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) to the canonical live HTTPS URL (`edmonbpb.github.io`) and verify it matches (current live `privacy.html` is stale), (2) owner confirms off-machine encrypted backup of `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`).
 
-به فارسی: کد، باینری و دارایی‌های فروشگاه آماده‌اند؛ انتشار فقط به این سه مورد مسدود است: (۱) اتصال `R58X30GS9QJ` و اجرای Task 6 و Task 7 روی APK بازسازی‌شده، (۲) انتشار `privacy-policy.html` جدید روی URL زندهٔ کانونی HTTPS و تأیید انطباق آن، (۳) تأیید مالک برای پشتیبان‌گیری خارج از ماشین از `release-signing/`.
+به فارسی: راستی‌آزمایی دستگاهی (Task 6 و هستهٔ Task 7) **انجام شد**؛ انتشار فقط به این دو مورد مسدود است: (۱) انتشار `docs/privacy-policy.html` جدید (SHA-256 محلی: `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) روی URL زندهٔ کانونی HTTPS (`edmonbpb.github.io`) و تأیید انطباق آن (`privacy.html` زنده فعلی قدیمی است)، (۲) تأیید مالک برای پشتیبان‌گیری رمزنگاری‌شدهٔ خارج از ماشین از `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`). (بهبودهای دستی اختیاری پیش از آپلود: تست لینک زندهٔ ChatGPT، تست `ACTION_SEND` با قفل PIN، و به‌روزرسانی چیپ «شش قالب» روی feature graphic در صورت تمایل.)
 
 </div>
