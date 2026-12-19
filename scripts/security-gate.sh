@@ -33,6 +33,21 @@ else
   fail "$hits AI-key-shaped strings found in the dex files; build with -PpublicBuild=true"
 fi
 
+# 1b. No OpenAI/Anthropic or Jina key may ride in the shipped code.
+openai_hits=$(timeout 120 grep -a -o -E 'sk-[A-Za-z0-9_-]{20,}' "$work"/classes*.dex 2>/dev/null | wc -l)
+if [ "$openai_hits" -eq 0 ]; then
+  pass "no OpenAI/Anthropic key-shaped string in any dex"
+else
+  fail "$openai_hits OpenAI/Anthropic-key-shaped strings found in the dex files; build with -PpublicBuild=true"
+fi
+
+jina_hits=$(timeout 120 grep -a -o -E 'jina_[A-Za-z0-9_-]{16,}' "$work"/classes*.dex 2>/dev/null | wc -l)
+if [ "$jina_hits" -eq 0 ]; then
+  pass "no Jina key-shaped string in any dex"
+else
+  fail "$jina_hits Jina-key-shaped strings found in the dex files; build with -PpublicBuild=true"
+fi
+
 # 2. The account service must not carry Firebase in a disabled-release build, and no
 # Firebase project_id may leak into the resources.arsc from the source-config file.
 # In a re-enabled cloud build the old assertion is restored.
@@ -50,7 +65,7 @@ if [ -f "$ROOT/app/google-services.json" ]; then
   if [ -n "$project_id" ] && timeout 60 grep -a -q "$project_id" "$work/resources.arsc"; then
     fail "the Firebase project_id ($project_id) leaked from google-services.json into resources.arsc"
   else
-    pass "no Firebase project_id from google-services.json in resources.arsc"
+    pass "no Firebase project_id leaked from google-services.json into resources.arsc"
   fi
 else
   # No google-services.json on this machine: fine - the artifact was built with -PpublicBuild=true
