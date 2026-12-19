@@ -35,6 +35,14 @@ class SensitiveClipboardTest {
     }
 
     @Test
+    @Config(sdk = [29])
+    fun sensitiveClipDoesNotThrowOnApi29() {
+        val clip = sensitiveClip("AIChatExporter", "متنِ گفتگو")
+        assertEquals(1, clip.itemCount)
+        assertEquals("متنِ گفتگو", clip.getItemAt(0).text.toString())
+    }
+
+    @Test
     fun theHelperStillPutsTheFlaggedClipOnTheClipboard() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         FileShareHelper.copyToClipboard(context, "AIChatExporter", "یک گفتگوی خصوصی")

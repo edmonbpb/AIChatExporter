@@ -11,7 +11,10 @@
   Paths are relative to their domain inside the app data dir (/data/user/<userId>/<package>/):
     domain="database"   data/local/AppDatabase.kt:35           -> aichat_exporter.db (+ -wal/-shm)
     domain="sharedpref" ui/viewmodel/MainViewModel.kt:79       -> aichat_auth_prefs.xml
+    domain="sharedpref" data/backup/BackupManager.kt:31        -> local_backup.xml
     domain="file"       domain/exporter/DocumentExporter.kt:43 -> documents/
+    domain="file"       data/backup/BackupManager.kt           -> backups/
+    domain="file"       domain/exporter/DocumentExporter.kt:140 -> attachments/
     domain="file"       data/local/ResumeDraftStore.kt:53      -> resume_draft.json (+ .tmp)
 -->
 <full-backup-content>
@@ -25,7 +28,10 @@
     <exclude domain="database" path="aichat_exporter.db-wal" />
     <exclude domain="database" path="aichat_exporter.db-shm" />
     <exclude domain="sharedpref" path="aichat_auth_prefs.xml" />
+    <exclude domain="sharedpref" path="local_backup.xml" />
     <exclude domain="file" path="documents/" />
+    <exclude domain="file" path="backups/" />
+    <exclude domain="file" path="attachments/" />
     <exclude domain="file" path="resume_draft.json" />
     <exclude domain="file" path="resume_draft.json.tmp" />
 </full-backup-content>

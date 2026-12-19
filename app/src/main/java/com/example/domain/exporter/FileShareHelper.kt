@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -82,8 +83,12 @@ object FileShareHelper {
  */
 internal fun sensitiveClip(label: String, text: String): ClipData {
     val clip = ClipData.newPlainText(label, text)
-    val extras = PersistableBundle()
-    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-    clip.description.setExtras(extras)
+    // EXTRA_IS_SENSITIVE exists only on API 33+ (minSdk 29); the lint-visible constant must
+    // sit behind a runtime SDK check so InlinedApi stays clean without stringly typing it.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extras = PersistableBundle()
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        clip.description.setExtras(extras)
+    }
     return clip
 }
