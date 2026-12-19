@@ -27,7 +27,6 @@ import com.example.data.model.ChatSession
 fun AppTopBar(
     currentScreen: AppScreen,
     activeSession: ChatSession?,
-    onSaveSession: () -> Unit,
     onToggleBookmark: () -> Unit,
     onNewSession: () -> Unit,
     onExitApp: () -> Unit,

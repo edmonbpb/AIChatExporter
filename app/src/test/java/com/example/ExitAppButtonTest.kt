@@ -68,7 +68,6 @@ class ExitAppButtonTest {
                 AppTopBar(
                     currentScreen = AppScreen.IMPORT,
                     activeSession = null,
-                    onSaveSession = { },
                     onToggleBookmark = { },
                     onNewSession = { newSessionCalls += 1 },
                     onExitApp = { exitCalls += 1 }

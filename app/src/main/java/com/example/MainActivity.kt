@@ -457,7 +457,6 @@ fun MainAppScreen(viewModel: MainViewModel, onExitApp: () -> Unit) {
             AppTopBar(
                 currentScreen = currentScreen,
                 activeSession = activeSession,
-                onSaveSession = { viewModel.saveActiveSessionToDatabase() },
                 onToggleBookmark = { viewModel.toggleBookmarkActiveSession() },
                 onNewSession = { showNewSessionDialog = true },
                 onExitApp = onExitApp
