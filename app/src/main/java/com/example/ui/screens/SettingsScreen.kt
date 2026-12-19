@@ -847,22 +847,22 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "هنگام بازکردن لینک اشتراک‌گذاری، آدرسِ لینک و متنِ صفحه برای خوانده شدن به r.jina.ai و api.allorigins.win فرستاده می‌شود.",
+                    text = "هنگام بازکردن لینک اشتراک‌گذاری، صفحه مستقیماً از سرویسِ مبدأ خوانده می‌شود و در صورتِ نیاز آدرسِ لینک و متنِ صفحه برای خوانده شدن به r.jina.ai و api.allorigins.win فرستاده می‌شود.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "برای پالایش هوشمند، متنِ کاملِ مکالمه به Google Gemini ارسال می‌شود؛ اگر متنِ لینکِ خوانده‌شده بی‌ساختار باشد، همان متن هم برای ساختاردهی به Gemini فرستاده می‌شود.",
+                    text = "برای پالایش هوشمند، متنِ کاملِ مکالمه با کلیدِ APIِ خودتان به ارائه‌دهندهٔ پیکربندی‌شده (Google Gemini، OpenAI‎ (api.openai.com) یا Anthropic‎ (api.anthropic.com)) ارسال می‌شود؛ اگر متنِ لینکِ خوانده‌شده بی‌ساختار باشد، همان متن هم برای ساختاردهی به همان ارائه‌دهنده فرستاده می‌شود.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "گفتگوها، کلیدِ API و اسناد صادرشده در حافظهٔ این دستگاه محفوظ می‌مانند و پشتیبانِ ابریِ Android (Auto-Backup) برای آن‌ها ساخته نمی‌شود.",
+                    text = "گفتگوها، کلیدِ API و اسناد صادرشده در حافظهٔ این دستگاه محفوظ می‌مانند و پشتیبانِ ابریِ Android (Auto-Backup) برای آن‌ها ساخته نمی‌شود. در خروجی HTML/EPUB، تصویرهای اشتراکی ChatGPT از oaiusercontent.com دانلود می‌شوند.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "آرشیوِ پشتیبان محلی (Backup ZIP/JSON) تنها با انتخاب خودِ شما ساخته می‌شود و به هیچ سروری فرستاده نمی‌شود.",
+                    text = "آرشیوِ پشتیبان محلی (Backup JSON) تنها با انتخاب خودِ شما ساخته می‌شود و به هیچ سروری فرستاده نمی‌شود.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
             }

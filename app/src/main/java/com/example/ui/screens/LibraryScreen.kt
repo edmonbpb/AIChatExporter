@@ -483,7 +483,7 @@ fun CloudSyncView(viewModel: MainViewModel) {
             ) {
                 Icon(Icons.Default.DriveFolderUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                AdaptiveLabel("تولید و دانلود آرشیو پشتیبان کلی (Backup ZIP/JSON)")
+                AdaptiveLabel("تولید و دانلود آرشیو پشتیبان کلی (Backup JSON)")
             }
         }
     }

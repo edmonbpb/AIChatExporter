@@ -1,6 +1,6 @@
 # سیاست حریم خصوصی AIChatExporter
 
-آخرین به‌روزرسانی: ۲۸ اکتبر ۲۰۲۶ — نسخهٔ ۱.۱
+آخرین به‌روزرسانی: ۱۹ دسامبر ۲۰۲۶ — نسخهٔ ۱.۲ (انتشار محلی v1.0، ابری غیرفعال)
 
 این سند توضیح می‌دهد برنامهٔ اندرویدی **AIChatExporter** (شناسهٔ بستهٔ `com.aistudio.aichatexporter`) چه اطلاعاتی را ذخیره می‌کند، چه اطلاعاتی را از دستگاه بیرون می‌فرستد، و برای هر مورد چه کنترلی در اختیار شماست. این برنامه برای تبدیل گفتگوهای هوش مصنوعی به سند (Word، PowerPoint، PDF، HTML، Markdown، متن و JSON) ساخته شده است.
 
@@ -13,7 +13,7 @@
 - متن گفتگوهایی که وارد یا استخراج می‌کنید، همراه با عنوان، پلتفرم، نام مدل، برچسب‌ها، یادداشت‌ها و زمان‌ها.
 - متن پالایش‌شده و تاریخچهٔ پالایش.
 - فهرست فایل‌های صادرشده (نام، قالب، مسیر و حجم) تا در کتابخانه نمایش داده شوند.
-- پروفایل نمایشی حساب (نام، نشانی ایمیل، تصویر) اگر با گوگل وارد شده باشید.
+- در این انتشار ورود با گوگل غیرفعال است؛ هیچ پروفایل حسابی ذخیره نمی‌شود.
 - تنظیمات برنامه، از جمله کلید «موتور خواندن» اگر خودتان وارد کرده باشید.
 
 فایل‌های صادرشده در پوشهٔ Download گوشی (از طریق MediaStore) و در حافظهٔ خصوصی برنامه ذخیره می‌شوند.
@@ -22,11 +22,11 @@
 
 هیچ داده‌ای به‌طور خودکار به ما فرستاده نمی‌شود. ارسال فقط در این موارد و فقط با اقدام شما رخ می‌دهد:
 
-1. **استخراج از لینک اشتراک‌گذاری.** وقتی لینک یک گفتگو (مانند ChatGPT یا Claude) را وارد می‌کنید، برنامه همان صفحه را از خودِ آن سرویس می‌خواند. اگر سرویس دسترسی مستقیم را نداد، ممکن است درخواست از طریق واسط `api.allorigins.win` انجام شود. نشانی لینک برای همان درخواست به مقصد می‌رود.
+1. **استخراج از لینک اشتراک‌گذاری.** وقتی لینک یک گفتگو (مانند ChatGPT یا Claude) را وارد می‌کنید، برنامه همان صفحه را مستقیماً یا در WebView از خودِ آن سرویس می‌خواند. اگر سرویس دسترسی مستقیم را نداد، ممکن است درخواست از طریق واسط `api.allorigins.win` انجام شود. نشانی لینک برای همان درخواست به مقصد می‌رود.
 2. **کلید «موتور خواندن» (r.jina.ai).** اگر خودتان این کلید را در تنظیمات وارد کنید، برنامه برای رندر صفحهٔ جاوااسکریپتی، همان لینک را به `r.jina.ai` می‌فرستد و کلید شما در سرآمدم (هدر) درخواست قرار می‌گیرد. این کلید اختیاری است و می‌توانید خالی بگذارید.
-3. **پالایش هوشمند آنلاین.** اگر پالایش را با مدل آنلاین انجام دهید، متن گفتگو به `generativelanguage.googleapis.com` (سرویس Gemini گوگل) فرستاده می‌شود تا خلاصه ساخته شود. حالت پالایش آفلاین هیچ چیزی ارسال نمی‌کند.
-4. **پشتیبان‌گیری در گوگل درایو.** اگر خودتان اجازه بدهید، برنامه یک فایل JSON از کتابخانهٔ شما را در پوشهٔ `AIChatExporter/` در درایوِ همان حساب می‌نویسد. این دسترسی فقط به فایل‌هایی است که خودِ این برنامه ساخته یا باز کرده است (`drive.file`) و به بقیهٔ درایو شما دسترسی ندارد. بازگردانی هم فقط از همان فایل‌ها انجام می‌شود. حداکثر یک پشتیبان خودکار در هر روز که برنامه را باز کنید ساخته می‌شود و هر زمان می‌توانید آن را از تنظیمات خاموش‌نگه‌دارید (اتصال را از حساب گوگل بردارید) یا پشتیبان‌گیری دستی انجام دهید.
-5. **ورود با گوگل.** اگر با حساب گوگل وارد شوید، برنامه از سرویس حساب گوگل یک نشانهٔ شناسایی می‌گیرد تا نام و ایمیل شما را برای نمایش نگه دارد. هیچ داده‌ای از برنامه به سرور ما نمی‌رود، چون سروری وجود ندارد.
+3. **تصویرهای اشتراکی ChatGPT (فقط خروجی HTML/EPUB).** برای نشانی‌های تصویری اشتراکی، برنامه نشانی واقعی تصویر را از `chatgpt.com/backend-anon/...` می‌گیرد و تصویر امضاشده را از `oaiusercontent.com` دانلود می‌کند.
+4. **پالایش هوشمند آنلاین.** اگر پالایش را با مدل آنلاین انجام دهید، متن گفتگو با کلید API خودتان به سرویس پیکربندی‌شده — Google Gemini (`generativelanguage.googleapis.com`)، OpenAI (`api.openai.com`) یا Anthropic (`api.anthropic.com`) — فرستاده می‌شود تا خلاصه/ساختار ساخته شود. حالت پالایش آفلاین هیچ چیزی ارسال نمی‌کند.
+5. **ورود با گوگل و پشتیبان‌گیری Google Drive.** در این انتشار (v1.0 محلی) هر دو غیرفعال‌اند و هیچ داده‌ای ارسال نمی‌کنند. پشتیبان‌ها فقط فایل‌های `.json` روی همین گوشی‌اند.
 
 ### ۲.۱ سرویس‌هایی که ممکن است داده ببینند
 
@@ -37,7 +37,8 @@
 | ChatGPT (OpenAI) | نشانی صفحهٔ اشتراک‌گذاری و درخواست خواندن آن | وقتی لینک ChatGPT را وارد می‌کنید | `openai.com/policies/privacy-policy` |
 | Claude (Anthropic) | نشانی صفحهٔ اشتراک‌گذاری و درخواست خواندن آن | وقتی لینک Claude را وارد می‌کنید | `anthropic.com/legal/privacy` |
 | Google (Gemini API) | متن گفتگویی که پالایش آنلاین می‌کنید | فقط وقتی پالایش آنلاین را خودتان اجرا کنید | `policies.google.com/privacy` |
-| Google (حساب و درایو) | نام، ایمیل و فایل پشتیبانی که برنامه می‌سازد | فقط وقتی با گوگل وارد شوید یا پشتیبان بگیرید | `policies.google.com/privacy` |
+| OpenAI (API) | متن گفتگویی که پالایش آنلاین می‌کنید | فقط وقتی OpenAI را پیکربندی کرده و پالایش آنلاین را خودتان اجرا کنید | `openai.com/policies/privacy-policy` |
+| Anthropic (API) | متن گفتگویی که پالایش آنلاین می‌کنید | فقط وقتی Anthropic را پیکربندی کرده و پالایش آنلاین را خودتان اجرا کنید | `anthropic.com/legal/privacy` |
 | r.jina.ai | نشانی لینک، همراه با کلیدی که خودتان وارد کرده‌اید | فقط اگر کلید موتور خواندن را پر کرده باشید | سیاست خودِ همان سرویس |
 | api.allorigins.win | نشانی لینک، وقتی سرویس مبدا دسترسی مستقیم را ببندد | فقط در همان درخواست جایگزین | سیاست خودِ همان سرویس |
 
@@ -50,22 +51,21 @@
 
 ## ۴. اجازه‌هایی که برنامه می‌خواهد
 
-- **اینترنت:** برای خواندن لینک اشتراک‌گذاری، پالایش آنلاین و پشتیبان‌گیری درایو.
-- **نوشتن در پوشهٔ Download:** برای گذاشتن نسخه‌ای از فایل صادرشده که با برنامه‌های دیگر باز شود.
-- **حساب گوگل (اختیاری):** برای ورود و برای دسترسی محدود به فایل‌های خودِ برنامه در درایو.
+- **اینترنت:** برای خواندن لینک اشتراک‌گذاری و پالایش آنلاین.
+- **حالت شبکه (`ACCESS_NETWORK_STATE`):** برای بررسی وضعیت اتصال پیش از درخواست‌های شبکه.
+- **زیست‌سنجی (`USE_BIOMETRIC`):** فقط برای قفل اختیاریِ خودِ دستگاه (اثر انگشت)، اگر آن را فعال کنید.
 
 ## ۵. نگهداری، حذف و کنترل شما
 
 - داده‌ها تا زمانی که خودتان پاک نکنید روی گوشی می‌مانند. حذف یک گفتگو از کتابخانه یا پاک‌کردن داده‌های برنامه در تنظیمات اندروید، آن‌ها را برای همیشه از دستگاه پاک می‌کند.
-- فایل پشتیبان در درایوِ خودِ شماست؛ با حذف پوشهٔ `AIChatExporter/` در درایو، آن نسخه پاک می‌شود. برنامه هیچ نسخه‌ای نزد خود نگه نمی‌دارد.
+- فایل‌های پشتیبان فقط روی همین گوشی‌اند (`filesDir/backups/*.json`)؛ برنامه هیچ نسخه‌ای نزد خود نگه نمی‌دارد و در این انتشار هیچ پشتیبانِ ابری ساخته نمی‌شود.
 - کلید «موتور خواندن» فقط روی دستگاه ذخیره می‌شود و با خالی‌کردن همان فیلد پاک می‌شود.
-- برای قطع کامل دسترسی درایو، می‌توانید از صفحهٔ «برنامه‌های متصل» حساب گوگل خود، دسترسی این برنامه را بردارید.
 
 ## ۶. امنیت
 
 - ارتباط با سرویس‌های بیرونی روی HTTPS انجام می‌شود.
 - داده‌ها در حافظهٔ خصوصی برنامه و پایگاه‌دادهٔ محلی نگه‌داری می‌شوند؛ برنامه از قفل صفحه و رمزنگاری خودِ اندروید برای حفاظت دستگاه بهره می‌برد.
-- هیچ رمز عبور گوگل یا کلید خصوصی‌ای در برنامه ذخیره نمی‌شود.
+- هیچ رمز عبور حسابی در برنامه ذخیره نمی‌شود؛ کلیدهای API فقط روی دستگاه و در حافظهٔ خصوصی برنامه‌اند.
 
 ## ۷. کودکان
 
@@ -90,21 +90,20 @@
 
 # AIChatExporter Privacy Policy (English summary)
 
-Last updated: 28 October 2026 — version 1.1
+Last updated: 19 December 2026 — version 1.2 (local-only v1.0 release; cloud disabled)
 
 AIChatExporter is an Android app that turns AI conversations into documents. **Your conversations stay on your phone by default.** There is no account on any server of ours and no analytics, advertising or crash reporting.
 
 Data leaves the device only when you act:
 
-- importing a shared link fetches that page (directly, or through `api.allorigins.win` when the site blocks direct access);
-- if you set an optional reader-engine key, the link is sent to `r.jina.ai` with that key;
-- online AI distillation sends the conversation text to Google's Gemini API; offline distillation sends nothing;
-- if you grant it, backups write one JSON file of your library into `AIChatExporter/` in your own Google Drive, limited to files this app created (`drive.file`);
-- Google sign-in stores your name and email locally for display.
+- importing a shared link fetches that page directly from the source service (or through `api.allorigins.win` / `r.jina.ai` when the site blocks direct access);
+- ChatGPT shared-image resolution + signed image download (`chatgpt.com/backend-anon/...`, `oaiusercontent.com`) — HTML/EPUB export only;
+- online AI distillation sends the conversation text, using your own API key, to the configured provider — Google Gemini (`generativelanguage.googleapis.com`), OpenAI (`api.openai.com`), or Anthropic (`api.anthropic.com`); offline distillation sends nothing;
+- Google Sign-In and Google Drive backup are DISABLED in this release and send no data. Backups are `.json` files on this device only.
 
 Third-party services that may see data, and their own policies: OpenAI (`openai.com/policies/privacy-policy`), Anthropic (`anthropic.com/legal/privacy`), Google (`policies.google.com/privacy`), r.jina.ai and api.allorigins.win (their own policies apply). None of them is operated by us.
 
-We never sell data, never share it with third parties, and never use it to train models. You can delete everything by deleting conversations in the app, clearing app data, deleting the Drive folder, or revoking the app's access from your Google account.
+We never sell data, never share it with third parties, and never use it to train models. You can delete everything by deleting conversations in the app or clearing app data.
 
 Use only on content you have the right to access. Any misuse — violating a service's Terms, privacy, or the law — is solely your responsibility.
 
