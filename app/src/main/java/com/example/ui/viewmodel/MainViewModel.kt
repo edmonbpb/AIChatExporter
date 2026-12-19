@@ -1182,7 +1182,7 @@ class MainViewModel(
     fun createLocalBackupArchive(onReady: (ExportRecord) -> Unit, onError: (String) -> Unit) {
         val sessions = savedSessions.value
         if (sessions.isEmpty()) {
-            onError("هیچ مکالمهٔ ذخیره‌شده‌ای برای ساختن آرشیو نیست. در نوار بالا دکمهٔ  ذخیره را بزنید.")
+            onError("هیچ مکالمهٔ ذخیره‌شده‌ای برای ساختن آرشیو نیست. نخست در محیط کار یا کتابخانه مکالمه را ذخیره کنید.")
             return
         }
 
@@ -1694,7 +1694,7 @@ class MainViewModel(
                 _userMessage.value = if (recordId != null) {
                     "پالایش هوشمند «${type.titleFa}» آماده شد و در تاریخچه ذخیره گردید! ✨"
                 } else {
-                    "پالایش هوشمند «${type.titleFa}» آماده شد. برای ماندن در تاریخچه، نخست مکالمه را با دکمهٔ  در نوار بالا ذخیره کنید."
+                    "پالایش هوشمند «${type.titleFa}» آماده شد. برای ماندن در تاریخچه، نخست مکالمه را در محیط کار یا کتابخانه ذخیره کنید."
                 }
             } else {
                 _distillationState.value = _distillationState.value.copy(
