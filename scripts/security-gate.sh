@@ -12,7 +12,7 @@ if [ -z "$APK" ] || [ ! -f "$APK" ]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_TOOLS="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}/build-tools/36.0.0"
+BUILD_TOOLS="${ANDROID_HOME:-${LOCALAPPDATA:-}/Android/Sdk}/build-tools/36.0.0"
 AAPT2="$BUILD_TOOLS/aapt2.exe"
 [ -x "$AAPT2" ] || AAPT2="$BUILD_TOOLS/aapt2"
 
