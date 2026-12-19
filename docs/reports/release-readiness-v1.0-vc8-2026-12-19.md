@@ -28,7 +28,7 @@
 
 ### Task 1 و ۲ — بنیان و انتشار حریم خصوصی در مخزن
 - متن‌های حریم خصوصی/شرایط و متن داخل برنامه در Task 3 هم‌تراز شدند (نگاه کنید به Task 3).
-- نسخهٔ کانونی جدید `docs/privacy-policy.html` در مخزن موجود است، اما هنوز روی URL زنده منتشر نشده است (جزئیات در بخش بررسی URL حریم خصوصی).
+- نسخهٔ کانونی جدید `docs/privacy-policy.html` در مخزن موجود است و روی URL زنده منتشر و تأیید شد (جزئیات در بخش بررسی URL حریم خصوصی).
 
 ### Task 3 — هم‌ترازی متن حریم خصوصی/شرایط و متن داخل برنامه
 - متن‌های حریم خصوصی/شرایط و متن داخل برنامه هم‌تراز شدند (نسخهٔ ۱.۲، تاریخ ۲۰۲۶-۱۲-۱۹، فقط `.json`).
@@ -68,29 +68,31 @@
 
 ### Task 8 — ساخت مجدد APK ریلیز و گزارش نهایی
 - APK ریلیز امضاشده از نو ساخته شد (۴۹٬۵۱۲٬۴۹۹ بایت) و دروازهٔ امنیتی، امضا، هش فایل و اسکن dex روی آن انجام شد (نتایج در جدول بالا).
-- پشتیبان‌گیری کلید خارج از ماشین: تأیید مالک هنوز لازم است (Step 3 پاسخ داده نشده است).
+- پشتیبان‌گیری رمزنگاری‌شدهٔ کلید خارج از ماشین: **انجام شد (`DONE by controller`، Task 8 Step 3)** — فایل `E:\aichatexporter-release-signing-backup-2026-12-19\release-signing-encrypted.7z` (۲٬۹۴۳ بایت، 7z AES-256 با رمزنگاری سرآیند — آرشیو با رمز عبور کی‌استور به‌عنوان رمز آرشیو ساخته شد و هرگز چاپ نشد؛ فهرست فایل‌ها با همان رمز موفق بود و `Encrypted = +` برای هر دو ورودی دیده شد). منابع بین `release-signing/` و `C:\Users\edmon\aichatexporter-release-signing\` یکسان تأیید شدند (پیشوند SHA-256 فایل jks: `CBAA9200BADD`؛ فایل رمز عبور از نظر هش یکسان). SHA-256 آرشیو: `4D9FD9F65033B80FA7EF4224907A92F7608742E43428B50FD5B2D165257BD1B1`. این پوشه همچنین شامل `BACKUP-README.txt` و `SHA256SUMS.txt` است. یادداشت برای مالک: این نسخهٔ روی درایو را امن نگه دارید؛ رمز آرشیو همان رمز کی‌استور است (`keystore-password.txt` داخل آرشیو) — اگر آن رمز فراموش شود، آرشیو غیرقابل بازیابی خواهد بود.
 
 ## بررسی URL زندهٔ حریم خصوصی (۲۰۲۶-۱۲-۱۹)
 
-- `https://edmonbpb.github.io/privacy.html` → HTTP 200، اما محتوای **قدیمی** است (بدون `USE_BIOMETRIC` و بدون `oaiusercontent`/`api.openai.com`، تاریخ قدیمی).
-- `https://edmonbpb.github.io/AIChatExporter/privacy-policy.html` → 404.
-- فایل کانونی جدید `docs/privacy-policy.html` (SHA-256 محلی: `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) هنوز به‌صورت زنده منتشر نشده است.
+- `https://edmonbpb.github.io/privacy.html` → HTTP 200، ۱۳٬۵۸۱ بایت، **بایت‌به‌بایت یکسان** با فایل کانونی `docs/privacy-policy.html` (SHA-256 `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`): فارسی RTL، `sbedmon1@gmail.com` قابل مشاهده، `USE_BIOMETRIC` و `oaiusercontent.com` موجود، `drive.file` غایب. بیلد GitHub Pages `04d751c` با وضعیت `built` (2026-12-19T15:38:07Z).
+- همچنین زنده‌اند: `https://edmonbpb.github.io/terms.html` (۹٬۷۹۸ بایت، HTTP 200) و صفحهٔ فرود `https://edmonbpb.github.io/` (۳٬۰۲۵ بایت، HTTP 200، بند قدیمی Google Drive حذف شده است).
+- لینک‌های ظاهری باقی‌ماندهٔ شناخته‌شده (مسدودکننده نیستند): `terms.html` به‌صورت داخلی به `privacy-policy.html` (۴۰۴) لینک می‌دهد به‌جای `privacy.html`؛ چیپ روی feature graphic عبارت «شش قالب» را نشان می‌دهد درحالی‌که v1.0 هشت قالب دارد؛ سربرگ اسکرین‌شات‌ها قطعهٔ بریدهٔ نام نمایشی حساب را نشان می‌دهد.
 
 ## مسدودکننده‌ها — چک‌لیست
 
 - [x] اتصال دستگاه `R58X30GS9QJ` و اجرای Task 6 و هستهٔ Task 7 روی APK بازسازی‌شده (۲۹/۲۹ instrumented موفق؛ سناریوهای اصلی ریلیز تأیید شد)
-- [ ] انتشار `docs/privacy-policy.html` جدید (SHA-256 محلی: `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) روی URL زندهٔ کانونی HTTPS (`edmonbpb.github.io`) و تأیید انطباق آن (`privacy.html` زنده فعلی قدیمی است)
-- [ ] تأیید مالک برای پشتیبان‌گیری رمزنگاری‌شدهٔ خارج از ماشین از `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`)
+- [x] انتشار `docs/privacy-policy.html` جدید روی URL زندهٔ کانونی HTTPS (Task 8 Step 2) — `https://edmonbpb.github.io/privacy.html` → HTTP 200، ۱۳٬۵۸۱ بایت، بایت‌به‌بایت یکسان با نسخهٔ کانونی (SHA-256 `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`)
+- [x] پشتیبان‌گیری رمزنگاری‌شدهٔ خارج از ماشین از `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`) — **انجام شد (Task 8 Step 3)** روی `E:\aichatexporter-release-signing-backup-2026-12-19\release-signing-encrypted.7z` (۲٬۹۴۳ بایت، 7z AES-256)؛ SHA-256 آرشیو: `4D9FD9F65033B80FA7EF4224907A92F7608742E43428B50FD5B2D165257BD1B1`
 
 ## بهبودهای دستی اختیاری پیش از آپلود در فروشگاه
 - تست لینک زندهٔ اشتراک‌گذاری ChatGPT (بازبینی دستی خروجی همراه با تصویر)
 - تست `ACTION_SEND` در حالت قفل‌شده با PIN
-- به‌روزرسانی چیپ «شش قالب» روی feature graphic در صورت تمایل
+- اصلاح لینک داخلی `terms.html` (به‌جای `privacy.html` به `privacy-policy.html` لینک می‌دهد و ۴۰۴ می‌شود)
+- به‌روزرسانی چیپ «شش قالب» روی feature graphic (v1.0 هشت قالب دارد)
+- بازضبط سربرگ اسکرین‌شات‌ها که قطعهٔ بریدهٔ نام نمایشی حساب را نشان می‌دهد
 
 ## حکم نهایی
 
-**CONDITIONAL NO-GO** — device verification (Task 6 + core Task 7) is now **DONE**; publication is blocked ONLY by: (1) publish the new `docs/privacy-policy.html` (local SHA-256 `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) to the canonical live HTTPS URL (`edmonbpb.github.io`) and verify it matches (current live `privacy.html` is stale), (2) owner confirms off-machine encrypted backup of `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`).
+**GO** — all 8 tasks complete with measured evidence (Tasks 1–5 code/binary/store; Task 6: 29/29 instrumented tests on `R58X30GS9QJ`; Task 7: clean signed-APK install + E2E core scenarios PASS, 0 crashes/ANRs; Task 8: privacy URL live + encrypted off-machine key backup). Remaining items are optional/manual polish only (PIN-locked `ACTION_SEND` manual check, live ChatGPT share-link manual import, `terms.html` internal link fix, feature-graphic «شش قالب» chip, screenshot header display-name recapture).
 
-به فارسی: راستی‌آزمایی دستگاهی (Task 6 و هستهٔ Task 7) **انجام شد**؛ انتشار فقط به این دو مورد مسدود است: (۱) انتشار `docs/privacy-policy.html` جدید (SHA-256 محلی: `277AE36006EA0B726FD1D3ECCFF25AB37BB54F3A901B321D71D9412739954786`) روی URL زندهٔ کانونی HTTPS (`edmonbpb.github.io`) و تأیید انطباق آن (`privacy.html` زنده فعلی قدیمی است)، (۲) تأیید مالک برای پشتیبان‌گیری رمزنگاری‌شدهٔ خارج از ماشین از `release-signing/` (`aichatexporter-upload.jks` + `keystore-password.txt`). (بهبودهای دستی اختیاری پیش از آپلود: تست لینک زندهٔ ChatGPT، تست `ACTION_SEND` با قفل PIN، و به‌روزرسانی چیپ «شش قالب» روی feature graphic در صورت تمایل.)
+به فارسی: **GO** — هر ۸ تسک با شواهد اندازه‌گیری‌شده کامل است (تسک‌های ۱ تا ۵ کد/باینری/فروشگاه؛ تسک ۶: ۲۹ از ۲۹ تست instrumented روی `R58X30GS9QJ`؛ تسک ۷: نصب تمیز APK امضاشده + سناریوهای اصلی E2E موفق، ۰ کرش/ANR؛ تسک ۸: URL حریم خصوصی زنده + بکاپ رمزنگاری‌شدهٔ خارج از ماشین کلید). موارد باقی‌مانده فقط پرداخت اختیاری/دستی‌اند (بررسی دستی `ACTION_SEND` در حالت قفل با PIN، ایمپورت دستی لینک اشتراک زندهٔ ChatGPT، اصلاح لینک داخلی `terms.html`، چیپ «شش قالب» روی feature graphic، و بازضبط سربرگ اسکرین‌شات‌ها با نام نمایشی حساب).
 
 </div>
